@@ -15,3 +15,4 @@ First public version.
 - Manual, also as a PDF
 - Cloudflare quick tunnel for players outside your network
 - Safety: other websites cannot act in a player's name, the parts loaded from jsDelivr are checked against a fixed fingerprint, dice rolls and uploads have limits, and with a DM password only the DM can remove a player
+- One download for Windows. `start.bat` and `import-srd.bat` offer to install Node.js and Python if they are missing

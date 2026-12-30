@@ -25,20 +25,22 @@ It was built from scratch around one idea: only what a game needs, on a clean sc
 
 Only the Dungeon Master does this, once. It takes about 15 minutes on Windows. No coding is needed. For a Mac or Linux, see [below](#mac).
 
-### Step 1. Install two free programs
+### Step 1. Download Oracle of Ruin
+
+<a href="../../releases/latest/download/Oracle-of-Ruin.zip"><img src="docs/images/button-app.png" alt="Download Oracle of Ruin (ZIP)" height="48"></a>
+
+Right-click the ZIP file, choose **Extract All**, and put the folder somewhere you will find it, such as `Documents`. Do not run it from inside the ZIP. Every version, with what changed in it, is on the [Releases page](../../releases).
+
+### Step 2. Node.js and Python
+
+The table needs these two free programs. **The next steps look for them and offer to install them**, so you can go straight on. Press **Y** when they ask. If Windows asks for permission, allow it.
+
+To install them yourself instead:
 
 | Program | Where | While installing |
 |---|---|---|
 | **Node.js** 22.13 or later | [nodejs.org](https://nodejs.org/en/download) | Press *Next* until it is done |
-| **Python** 3.10 or later | [python.org](https://www.python.org/downloads/) | **Tick "Add python.exe to PATH"** on the first screen |
-
-The tick box matters. Without it, the table cannot find Python.
-
-### Step 2. Download Oracle of Ruin
-
-<a href="../../archive/refs/heads/main.zip"><img src="docs/images/button-app.png" alt="Download Oracle of Ruin (ZIP)" height="48"></a>
-
-Right-click the ZIP file, choose **Extract All**, and put the folder somewhere you will find it, such as `Documents`. Do not run it from inside the ZIP.
+| **Python** 3.10 or later | [python.org](https://www.python.org/downloads/) | Tick **Add python.exe to PATH** on the first screen |
 
 ### Step 3. Add the rules
 
@@ -227,14 +229,16 @@ The manual explains every part, for the DM and for players. Send the PDF to your
 
 **Set up a second place**, in case the drive fails. Make a text file called `BACKUPFOLDER.txt` next to `start.bat`, with a folder's path on the first line, for example `E:\Oracle backups` or a Google Drive folder. [More about backups](docs/BACKUPS.md).
 
-**To update**, download the new version, unpack it, and copy `data`, `reference`, `DMPASSWORD.txt` and `BACKUPFOLDER.txt` from the old folder into the new one.
+**To update**, download the newest version from the [Releases page](../../releases/latest), unpack it, and copy `data`, `reference`, `DMPASSWORD.txt` and `BACKUPFOLDER.txt` from the old folder into the new one.
 
 <a id="help"></a>
 ## <img src="docs/icons/info.svg" width="26" alt=""> Help
 
 | What you see | What to do |
 |---|---|
-| *Setup failed* | Install Node.js and Python again from step 1. Tick **Add python.exe to PATH** |
+| *Node.js* or *Python is still missing* | Install it by hand from step 2, then double-click the file again |
+| *A part could not be fetched* | Check the internet connection, then double-click `start.bat` again |
+| *The rest of Oracle of Ruin is not next to this file* | Right-click the ZIP and choose **Extract All** first |
 | No link appears | Wait a minute; it tries again by itself. If it gives up, close the window and start again later |
 | A player's link does not open | It may be last session's link. Copy the one in the window now |
 | The compendium is empty | Run `import-srd.bat`, then close and start the table again |

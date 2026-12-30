@@ -1,0 +1,19 @@
+ORACLE OF RUIN
+
+1. Double-click import-srd.bat and choose 2 (2024 rules) or 1 (2014 rules).
+   This fills the compendium with the free rules.
+
+2. Double-click start.bat. The first time takes a few minutes.
+   The table opens in your browser. Send the link in the window to your players.
+
+3. Make a text file called DMPASSWORD.txt next to start.bat and write a password
+   on its first line. Until then, anyone with the link can be the Dungeon Master.
+
+Both files look for Node.js and Python, two free programs, and offer to install
+them if they are missing.
+
+If Windows says it protected your PC, press More info, then Run anyway. It says
+this about files from the internet that few people have downloaded.
+
+The manual is docs\Oracle-of-Ruin-Manual.pdf.
+Help and new versions: https://github.com/byjunavneeth/oracle-of-ruin

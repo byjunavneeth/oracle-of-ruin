@@ -1,0 +1,40 @@
+# A tag such as v1.2.3 becomes a release: the download is made, started once to see that it works, and published.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Make the download
+        run: node tools/build_release.mjs "$env:GITHUB_REF_NAME"
+      - name: Start it from the ZIP
+        env:
+          ORACLE_TUNNEL: '0'
+          ORACLE_OPEN: '0'
+        run: |
+          Expand-Archive dist/Oracle-of-Ruin.zip "$env:RUNNER_TEMP/try"
+          $folder = "$env:RUNNER_TEMP/try/Oracle of Ruin"
+          $log = "$env:RUNNER_TEMP/start.log"
+          Start-Process cmd -ArgumentList '/c', '.\start.bat' -WorkingDirectory $folder -RedirectStandardOutput $log -WindowStyle Hidden
+          foreach ($i in 1..60) {
+            Start-Sleep 3
+            try { $page = Invoke-WebRequest http://localhost:3000 -UseBasicParsing; break } catch { }
+          }
+          Get-Content $log
+          if (-not $page -or $page.Content -notmatch 'Oracle of Ruin') { throw 'The table did not start.' }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$env:GITHUB_REF_NAME" dist/Oracle-of-Ruin.zip dist/Oracle-of-Ruin-Manual.pdf --title "Oracle of Ruin $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file dist/notes.md --verify-tag

@@ -1762,7 +1762,7 @@ server.listen(PORT, () => {
   console.log(`  On your network:   http://<this computer's LAN address>:${PORT}`);
   console.log(`  DM password:       ${dmPassword.required() ? 'on (DMPASSWORD.txt)' : 'not set: anyone can be the DM. Type one in DMPASSWORD.txt'}`);
   console.log('');
-  if (process.env.ORACLE_OPEN) openBrowser(local);
+  if (process.env.ORACLE_OPEN && process.env.ORACLE_OPEN !== '0') openBrowser(local);
   if (process.env.ORACLE_TUNNEL === '1') tunnelProcess = startTunnel({ root: ROOT, port: PORT, onExit: () => { tunnelProcess = null; } });
 });
 

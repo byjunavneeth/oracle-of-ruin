@@ -301,7 +301,8 @@ The button at the top left of the table puts pictures on it, under the dice.
 
 | What you see | What to do |
 |---|---|
-| "Setup failed" | Install Node.js 22.13+ and Python 3.10+, tick *Add python.exe to PATH*, then start again |
+| "Node.js" or "Python is still missing" | Install Node.js 22.13+ or Python 3.10+ yourself, ticking *Add python.exe to PATH*, then start again |
+| "A part could not be fetched" | Check the internet connection, then start again |
 | No link in the window | Wait a minute; it tries again by itself. If it stops, close the window and start again later. The table still works on your network |
 | The link worked yesterday | It is new at every start. Send the new one |
 | The compendium is empty | Run `import-srd.bat`, then restart the table |

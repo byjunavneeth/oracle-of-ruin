@@ -19,3 +19,6 @@ public/sounds/recorded/*
 # Files to import into the compendium
 import/
 *.log
+
+# Made by tools/build_release.mjs
+dist/

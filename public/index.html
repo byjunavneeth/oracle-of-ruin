@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Oracle of Ruin</title>
+  <link rel="icon" href="/assets/img/mark.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/css/fonts.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+    },
+    "integrity": {
+      "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js": "sha384-G204cH8yiGRBsIeOd0ayBXn7MSDuf0X5To614xt+2b1ApqNUxAWn/XqL8Xilauyd",
+      "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.core.min.js": "sha384-Aa12tAyxIBJJAFu3qP8FVQCMM0U5JQGdmu9Plhyw4kRdmajEzNw8jChNzDqgEu9x",
+      "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/environments/RoomEnvironment.js": "sha384-WonUB49tSHm5CcExDQcL5s5lZy4/MNADu2G8l7KoDzrZ7T3zKnU3JSic+kMfHWQU",
+      "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-deterministic-compat@0.16.2/rapier.es.js": "sha384-XuXB/uVeoK9UdGmdGBr86Ft2mq4egDaUppBRWExAqmtyWvfnBR8XCBfRSZcH1HEa",
+      "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/pdf.min.mjs": "sha384-z/XbAtvhBXJoK+yvYimnFuTCF6/2wTCDSIFD09/HtIfwFtvDKOMdAe5Z3wOChkmW"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="/css/oracle.css" />
+</head>
+<body>
+  <!-- Loading -->
+  <section id="loading" class="screen loading">
+    <div class="loading-glow"></div>
+    <h1 class="title-mark">Oracle<br><span>of</span> Ruin</h1>
+    <span class="divider" aria-hidden="true"></span>
+    <div class="loading-bar"><div></div></div>
+  </section>
+
+  <!-- Sign-in flow -->
+  <section id="gate" class="screen gate hidden">
+    <div class="gate-bg"></div>
+    <div class="gate-inner">
+      <h1 class="title-mark small">Oracle <span>of</span> Ruin</h1>
+      <div class="frame portal">
+        <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        <div id="gateBody"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Table -->
+  <section id="table" class="screen table hidden">
+    <header class="topbar">
+      <div class="brand"><img src="/assets/img/mark.svg" alt="" /><span>Oracle of Ruin</span></div>
+      <div class="campaign-name" id="campaignName"></div>
+      <div class="presence" id="presence"></div>
+      <button class="btn sm admit-btn dm-only hidden" id="admitBtn"></button>
+      <button class="btn sm combat-btn dm-only" id="combatBtn"></button>
+      <div class="whoami" id="whoami"></div>
+      <button class="icon-btn ghost m-only" id="mChatBtn" title="Chat"></button>
+      <button class="icon-btn ghost m-only" id="mHistBtn" title="Roll history"></button>
+      <button class="icon-btn ghost m-only" id="mSideBtn" title="Panels"></button>
+      <button class="icon-btn ghost" id="soundBtn" title="Sound" aria-haspopup="true"></button>
+      <button class="icon-btn" id="leaveBtn" title="Leave table"></button>
+    </header>
+
+    <div class="chat-pops" id="chatPops" role="status"></div>
+    <div class="sound-pop frame hidden" id="soundPop"></div>
+    <div class="drawer-scrim" id="scrim"></div>
+    <aside class="history" id="history">
+      <div class="panel-head">
+        <button class="icon-btn ghost left-btn" id="chatToggle"></button>
+        <button class="icon-btn ghost left-btn" id="historyToggle"></button>
+        <h2 id="leftTitle">Rolls</h2>
+        <button class="icon-btn ghost" id="chatMute"></button>
+        <button class="icon-btn ghost dm-only" id="chatClear" title="Clear chat"></button>
+        <button class="icon-btn ghost dm-only" id="historyClear" title="Clear roll history"></button>
+      </div>
+      <ol class="history-list" id="historyList"></ol>
+      <section class="chat" id="chat"></section>
+    </aside>
+
+    <main class="stage-wrap">
+      <div class="stage-bg" id="stageBg"></div>
+      <div class="props" id="props"></div>
+      <div class="combat-layer hidden" id="combatLayer"></div>
+      <div class="battle-wait hidden" id="battleWait">
+        <h2 class="title-mark small">Waiting for battle</h2>
+        <div class="battle-wait-bar"><i></i></div>
+      </div>
+      <div id="stage"></div>
+      <div class="roll-banner hidden" id="rollBanner"></div>
+      <div class="toasts" id="toasts"></div>
+      <div class="net-note hidden" id="netNote" role="status"><i></i>Connection lost. Reconnecting…</div>
+
+      <div class="dice-bar frame slim">
+        <div class="skins" id="skins"></div>
+        <div class="expr-box">
+          <input id="exprInput" type="text" placeholder="1d20+5" spellcheck="false" autocomplete="off" />
+          <button class="icon-btn ghost" id="infoBtn" title="Dice syntax"></button>
+        </div>
+        <button class="icon-btn saved-btn" id="savedBtn" title="Saved rolls"></button>
+        <div class="adv-pair" id="advPair" role="group" aria-label="Next d20 roll">
+          <button type="button" data-adv="a" aria-pressed="false" title="Advantage on the next d20 roll">Adv</button>
+          <button type="button" data-adv="d" aria-pressed="false" title="Disadvantage on the next d20 roll">Dis</button>
+        </div>
+        <button class="btn sm toggle-init hidden" id="initToggle" title="Add every roll to the initiative order"></button>
+        <button class="icon-btn toggle" id="hiddenToggle" title="Hidden rolls"></button>
+        <button class="btn primary" id="rollBtn"></button>
+      </div>
+      <div class="info-pop frame hidden" id="infoPop"></div>
+      <div class="info-pop saved-pop frame hidden" id="savedPop"></div>
+    </main>
+
+    <aside class="sidebar" id="sidebar">
+      <div class="resize-handle" id="resizeHandle"></div>
+      <nav class="tab-rail"><button class="tab-btn collapse-btn" id="sideToggle" title="Collapse panel"></button><div class="tab-sep"></div><div id="tabRail" class="tab-list"></div></nav>
+      <div class="tab-body" id="tabBody"></div>
+    </aside>
+  </section>
+
+  <div id="modalRoot"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

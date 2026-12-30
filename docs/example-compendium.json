@@ -1,0 +1,32 @@
+{
+  "format": "oracle-compendium",
+  "version": 1,
+  "source": { "name": "Example Compendium", "abbr": "EXC" },
+  "spells": [
+    {
+      "name": "Grave Mist", "level": 2, "school": "Necromancy", "casting_time": "Action", "range": "60 feet",
+      "components": "V, S, M (a pinch of grave soil)", "duration": "Instantaneous",
+      "description": "Cold mist rises in a 15-foot-radius Sphere centered on a point within range. Each creature in the area makes a Constitution saving throw, taking 3d6 Cold damage on a failed save or half as much damage on a successful one.",
+      "higher_levels": "The damage increases by 1d6 for each spell slot level above 2.",
+      "classes": ["Cleric", "Wizard"], "damage": "3d6", "damage_types": ["Cold"], "saves": ["Constitution"], "area": { "shape": "sphere", "size": 15 }
+    }
+  ],
+  "monsters": [
+    {
+      "name": "Barrow Hound", "size": "Medium", "type": "undead", "alignment": "neutral evil", "cr": "1", "ac": 13, "hp": 27, "hit_dice": "5d8+5",
+      "speed": "40 ft.", "abilities": { "str": 14, "dex": 15, "con": 12, "int": 4, "wis": 12, "cha": 6 }, "skills": { "Perception": "+3" },
+      "resistances": "necrotic", "condition_immunities": "poisoned", "senses": "Darkvision 60 ft.", "passive_perception": 13,
+      "traits": [{ "name": "Scent of the Living", "description": "The hound knows the direction of every living creature within 60 feet of it." }],
+      "actions": [{ "name": "Bite", "description": "Melee Attack Roll: +4, reach 5 ft. Hit: 7 (2d4 + 2) Piercing damage plus 3 (1d6) Cold damage." }],
+      "description": "It guards a grave long after its master has left it."
+    }
+  ],
+  "items": [
+    {
+      "name": "Mourner's Blade", "type": "weapon", "rarity": "rare", "attunement": true, "category": "martial", "damage": "1d8", "versatile_damage": "1d10",
+      "damage_type": "Slashing", "properties": ["Versatile"], "bonus": 1, "weight": 3,
+      "description": "You gain a +1 bonus to attack rolls and damage rolls made with this magic weapon. It sheds dim light while an Undead is within 30 feet of it."
+    }
+  ],
+  "deities": [{ "name": "The Lantern Widow", "subtitle": "Keeper of the dead", "fields": { "Symbol": "An unlit lantern" }, "description": "Travelers leave her a candle at each crossroads." }]
+}

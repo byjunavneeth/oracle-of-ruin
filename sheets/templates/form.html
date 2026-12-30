@@ -1,0 +1,1735 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if char else 'New' }} Character | Oracle of Ruin{% endblock %}
+{% block content %}
+{% set is_edit = char is not none %}
+<div class="form-layout">
+<div class="col-form">
+<h1>{{ 'Edit' if is_edit else 'Create' }} Character</h1>
+
+<ol class="wizard-steps" id="wizard-steps">
+  <li data-step="1" class="active"><span>1</span> Origins</li>
+  <li data-step="2"><span>2</span> Spells</li>
+  <li data-step="3"><span>3</span> Equipment</li>
+  <li data-step="4"><span>4</span> Scores &amp; Proficiencies</li>
+</ol>
+
+<form method="post" class="sheet-form" id="char-form">
+{% if opened %}<input type="hidden" name="opened" value="{{ opened|tojson|forceescape }}">{% endif %}
+
+  <!-- ==================== PAGE 1 : ORIGINS ==================== -->
+  <section class="wizard-page" id="page-1">
+    <fieldset>
+      <legend>Identity &amp; Origins</legend>
+      <div class="{{ 'grid-5' if is_dm_user else 'grid-4' }}">
+        <label>Character Name <input name="name" value="{{ char['name'] if is_edit else '' }}" required></label>
+        {% set rules_now = (char['ruleset'] if is_edit and char['ruleset'] in ('2014', '2024') else ('2014' if is_edit else '2024')) %}
+        <label title="Which edition of the rules this character follows: its classes, subclasses, species, backgrounds, spells and rests">
+          Rules
+          <select name="ruleset" id="rules-select">
+            <option value="2024" {{ 'selected' if rules_now == '2024' }}>2024 rules</option>
+            <option value="2014" {{ 'selected' if rules_now == '2014' }}>2014 rules</option>
+          </select>
+        </label>
+        <input type="hidden" name="player_name" value="{{ char['player_name'] if is_edit else '' }}">
+        {% if is_dm_user %}
+        <label>
+          Owner
+          <select name="owner_user_id">
+            <option value="">None</option>
+            {% for u in users %}
+            <option value="{{ u['id'] }}" {{ 'selected' if is_edit and char['owner_user_id'] == u['id'] }}>{{ u['username'] }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        {% endif %}
+        <label>
+          Class
+          <select name="class_name" id="class-select" required>
+            {% for cl in classes %}
+            <option value="{{ cl['name'] }}" {{ 'selected' if is_edit and char['class_name'] == cl['name'] }}>{{ cl['name'] }}</option>
+            {% endfor %}
+            {% for e in custom_entries if e.kind == 'class' %}
+            <option value="{{ e.name }}" data-custom="1" {{ 'selected' if is_edit and char['class_name'] == e.name }}>{{ e.name }} (homebrew)</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          Subclass
+          <select name="subclass_name" id="subclass-select">
+            <option value="">None</option>
+          </select>
+        </label>
+        <label><span id="level-label">Level</span> <input type="number" name="level" id="level-input" min="1" max="20" value="{{ main_level }}"></label>
+        <label>
+          Species
+          <select name="species_name" id="species-select">
+            <option value="">None</option>
+            {% for sp in species %}
+            <option value="{{ sp['name'] }}" data-rules="{{ sp['rules'] }}" {{ 'selected' if is_edit and char['species_name'] == sp['name'] }}>{{ sp['name'] }}</option>
+            {% endfor %}
+            {% for e in custom_entries if e.kind == 'species' %}
+            <option value="{{ e.name }}" data-rules="both" data-custom="1" {{ 'selected' if is_edit and char['species_name'] == e.name }}>{{ e.name }} (homebrew)</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          Background
+          <input type="hidden" name="background" id="background-input"
+                 value="{{ char['background'] if is_edit else '' }}">
+          <div class="score-methods background-modes" role="group" aria-label="Background mode">
+            <button type="button" class="btn btn-sm background-mode" data-mode="predefined">Predefined</button>
+            <button type="button" class="btn btn-sm background-mode" data-mode="custom">Custom</button>
+          </div>
+          <select id="background-select">
+            <option value="">None</option>
+            {% for b in backgrounds %}
+            <option value="{{ b['name'] }}" data-rules="{{ b['rules'] }}" {{ 'selected' if is_edit and char['background'] == b['name'] }}>{{ b['name'] }}</option>
+            {% endfor %}
+          </select>
+          <select id="custom-background-select" hidden>
+            <option value="">Create a new custom background…</option>
+            {% for background in custom_backgrounds %}
+            <option value="{{ background['id'] }}"
+              {{ 'selected' if is_edit and char['custom_background_id'] == background['id'] }}>
+              {{ background['name'] or 'Custom Background' }}
+            </option>
+            {% endfor %}
+          </select>
+          <input type="hidden" name="custom_background_id" id="custom-background-id"
+                 value="{{ char['custom_background_id'] if is_edit and char['custom_background_id'] else '' }}">
+          <p class="hint" id="custom-background-status" role="status"></p>
+        </label>
+        <label>
+          Alignment
+          <select name="alignment">
+            <option value="">None</option>
+            {% for a in alignments %}
+            <option value="{{ a }}" {{ 'selected' if is_edit and char['alignment'] == a }}>{{ a }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>XP <input type="number" name="xp" min="0" value="{{ char['xp'] if is_edit and char['xp'] is not none else 0 }}"></label>
+      </div>
+      <div class="hb-bar" role="group" aria-label="Homebrew">
+        <span class="hb-label">Homebrew</span>
+        <button type="button" class="btn btn-sm" data-hb-new="class">+ Class</button>
+        <button type="button" class="btn btn-sm" data-hb-new="subclass">+ Subclass</button>
+        <button type="button" class="btn btn-sm" data-hb-new="species">+ Species</button>
+        <button type="button" class="btn btn-sm" data-hb-edit="class" hidden>Edit class</button>
+        <button type="button" class="btn btn-sm" data-hb-edit="subclass" hidden>Edit subclass</button>
+        <button type="button" class="btn btn-sm" data-hb-edit="species" hidden>Edit species</button>
+      </div>
+    </fieldset>
+
+    <fieldset class="mc-fieldset">
+      <legend>Multiclass<small id="mc-total"></small></legend>
+      <input type="hidden" name="multiclass" id="mc-input" value="[]">
+      <p class="hint">2024 rules: to take a new class you need 13 or higher in the main ability of the class you have and of the new one. Your Proficiency Bonus goes by your total level; saving throws come from your first class only. Spell slots of your spellcasting classes are added together on the sheet (Pact Magic stays apart), and each class prepares its own spells. Extra Attack and Unarmored Defense do not add up.</p>
+      <div id="mc-rows"></div>
+      <button type="button" class="btn btn-sm" id="mc-add">+ Multiclass</button>
+    </fieldset>
+
+    <fieldset>
+      <legend>Features by Level<small id="features-sub"></small></legend>
+      <div id="features-box"><p class="hint">Pick a class (and subclass) above. Features for your level are listed here.</p></div>
+    </fieldset>
+  </section>
+
+  <!-- ==================== PAGE 2 : SPELLS ==================== -->
+  <section class="wizard-page" id="page-2" hidden>
+    <fieldset id="plan-box" hidden>
+      <legend>Spells for Your Class<small id="plan-sub"></small></legend>
+      <div id="plan-cells"></div>
+      <p class="hint">Counts follow your class, level and ability scores as you change them. Spells from your species, subclass or feats are extra, so going over is allowed.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Add Spells</legend>
+      <div class="picker" style="margin-top:0">
+        <div class="picker-bar">
+          <input type="search" id="spell-q" placeholder="Search any spell to add…" aria-label="Search spells" autocomplete="off">
+        </div>
+        <div class="pick-list" id="spell-results"></div>
+      </div>
+      <p class="chosen-head" id="spell-chosen-head"></p>
+      <div class="chosen-list" id="spell-chosen"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Class Spell List<small id="spells-sub"></small></legend>
+      <p class="hint">Or tick spells from your class's list here. Both ways add to the same list above.</p>
+      <div id="spells-box"><p class="hint">Pick a class on page 1 first.</p></div>
+    </fieldset>
+    <fieldset>
+      <legend>Spells Granted by Species</legend>
+      <div id="species-spells-box"><p class="hint">Pick a species on page 1. Innate spells like Drow Magic appear here automatically.</p></div>
+    </fieldset>
+  </section>
+
+  <!-- ==================== PAGE 3 : SCORES & PROFICIENCIES ==================== -->
+  <section class="wizard-page" id="page-4" hidden>
+    <fieldset>
+      <legend>Ability Scores<small>choose a score generation method</small></legend>
+      <div class="score-methods" role="group" aria-label="Ability score method">
+        <button type="button" class="btn btn-sm score-method active" data-mode="manual">Manual</button>
+        <button type="button" class="btn btn-sm score-method" data-mode="standard">Standard Array</button>
+        <button type="button" class="btn btn-sm score-method" data-mode="point-buy">Point Buy</button>
+      </div>
+      <p class="hint" id="score-method-hint">Enter each ability score manually.</p>
+      <div class="ability-grid">
+        {% for key, label in abilities %}
+        <div class="ability-box">
+          <span class="ab-name">{{ label }}</span>
+          <input type="number" class="score-input" data-key="{{ key }}" name="{{ key }}" min="1" max="30"
+                 value="{{ char[key] if is_edit and char[key] is not none else 10 }}">
+          <small class="mod-view" id="mod-{{ key }}">+0</small>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="hint" id="point-buy-budget" hidden></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Saving Throw Proficiencies<small id="saves-src"></small></legend>
+      <div class="check-row" id="save-row">
+        {% for key, label in abilities %}
+        <label class="check"><input type="checkbox" name="save_profs" value="{{ label }}"
+          {{ 'checked' if label in save_profs }}> {{ label }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Skill Proficiencies<small id="skills-src"></small></legend>
+      <div class="check-row" id="skill-row">
+        {% for skill, ability in skills %}
+        <label class="check"><input type="checkbox" name="skill_profs" value="{{ skill }}"
+          {{ 'checked' if skill in skill_profs }}> {{ skill }} <small>({{ ability[:3] }})</small></label>
+        {% endfor %}
+      </div>
+      <div id="expertise-row" class="check-row expertise-row">
+        <strong>Expertise:</strong>
+        {% for skill, ability in skills %}
+        <label class="check expertise-option" data-skill="{{ skill }}" hidden>
+          <input type="checkbox" name="skill_expertise" value="{{ skill }}"
+            {{ 'checked' if skill in skill_expertise }}> {{ skill }}
+        </label>
+        {% endfor %}
+      </div>
+      <p class="hint">Your background grants some of these automatically when you choose one.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Combat</legend>
+      <div class="grid-5">
+        <label>Armor Class <input type="number" name="armor_class" id="ac-input" min="0" placeholder="Automatic" value="{{ char['armor_class'] if is_edit and char['armor_class'] is not none else '' }}"></label>
+        <label>Max HP <input type="number" name="hp_max" min="0" value="{{ char['hp_max'] if is_edit and char['hp_max'] is not none else '' }}"></label>
+        <label>Current HP <input type="number" name="hp_current" min="0" value="{{ char['hp_current'] if is_edit and char['hp_current'] is not none else '' }}"></label>
+        <label>Temp HP <input type="number" name="hp_temp" min="0" value="{{ char['hp_temp'] if is_edit and char['hp_temp'] is not none else 0 }}"></label>
+      </div>
+      <p class="hint" id="ac-hint"></p>
+      <label>Weapon Attacks &amp; Cantrips (one per line: name, hit, damage and type)</label>
+      <textarea name="attacks" rows="3">{{ char['attacks'] if is_edit else '' }}</textarea>
+    </fieldset>
+
+    <fieldset class="ov-fieldset">
+      <legend>Bonuses &amp; Numbers<small>set any of them by hand</small></legend>
+      <input type="hidden" name="ov_present" value="1">
+      <p class="hint">An empty box is worked out for you (the grey number). Type a number to set it by hand. It goes back to automatic by itself when what it is worked out from changes (a score, the level, a proficiency...), and you can set it again then.</p>
+      {% for g in ov_groups %}
+      <details class="ov-group" {{ 'open' if loop.first or g.count }}>
+        <summary>{{ g.title }}{% if g.count %} <small class="ov-count">{{ g.count }} set by hand</small>{% endif %}</summary>
+        <div class="ov-grid">
+          {% for r in g.rows %}
+          <div class="ov-row{{ ' set' if r.value != '' }}">
+            <label for="ov-{{ loop.index }}-{{ r.key|replace(':', '-')|replace(' ', '-') }}">{{ r.label }}</label>
+            <div class="ov-field">
+              <input id="ov-{{ loop.index }}-{{ r.key|replace(':', '-')|replace(' ', '-') }}" type="number" step="1" min="-99" max="999"
+                     name="ov__{{ r.key }}" value="{{ r.value }}" placeholder="{{ r.placeholder }}" autocomplete="off">
+              <button type="button" class="ov-auto" data-ov-auto title="Back to automatic" aria-label="Back to automatic for {{ r.label }}" {{ 'hidden' if r.value == '' }}>Auto</button>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </details>
+      {% endfor %}
+    </fieldset>
+
+  </section>
+
+  <!-- ==================== PAGE 3 : EQUIPMENT ==================== -->
+  <section class="wizard-page" id="page-3" hidden>
+    <fieldset>
+      <legend>Add Equipment</legend>
+      <div class="picker" style="margin-top:0">
+        <div class="picker-bar">
+          <input type="search" id="item-q" placeholder="Search weapons, armor and items…" aria-label="Search equipment" autocomplete="off">
+        </div>
+        <div class="pick-list" id="item-results"></div>
+      </div>
+      <p class="chosen-head" id="item-chosen-head"></p>
+      <div class="chosen-list" id="item-chosen"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Other Equipment</legend>
+      <p class="hint">Add equipment that is not in the item database.</p>
+      <textarea name="equipment" rows="5">{{ char['equipment'] if is_edit else '' }}</textarea>
+    </fieldset>
+    <fieldset>
+      <legend>Wealth</legend>
+      <div class="grid-5">
+        <label>CP <input type="number" name="cp" min="0" value="{{ char['cp'] if is_edit and char['cp'] is not none else 0 }}"></label>
+        <label>SP <input type="number" name="sp" min="0" value="{{ char['sp'] if is_edit and char['sp'] is not none else 0 }}"></label>
+        <label>EP <input type="number" name="ep" min="0" value="{{ char['ep'] if is_edit and char['ep'] is not none else 0 }}"></label>
+        <label>GP <input type="number" name="gp" min="0" value="{{ char['gp'] if is_edit and char['gp'] is not none else 0 }}"></label>
+        <label>PP <input type="number" name="pp" min="0" value="{{ char['pp'] if is_edit and char['pp'] is not none else 0 }}"></label>
+      </div>
+    </fieldset>
+  </section>
+
+  <div class="wizard-nav">
+    <button type="button" class="btn" id="btn-back" disabled>Back</button>
+    <button type="button" class="btn btn-primary" id="btn-next">Next</button>
+    <button type="submit" class="btn btn-primary btn-lg" id="btn-submit" hidden>{{ 'Save Changes' if is_edit else 'Create Character' }}</button>
+  </div>
+</form>
+
+<dialog class="hb-dialog" id="hb-dialog" aria-labelledby="hb-title">
+  <div class="hb-inner">
+    <h2 id="hb-title">Homebrew</h2>
+    <div id="hb-fields"></div>
+    <p class="warn" id="hb-error" role="alert"></p>
+    <div class="hb-actions">
+      <button type="button" class="btn btn-sm hb-delete" id="hb-delete" hidden>Delete</button>
+      <span class="hb-spacer"></span>
+      <button type="button" class="btn" id="hb-cancel">Cancel</button>
+      <button type="button" class="btn btn-primary" id="hb-save">Save</button>
+    </div>
+  </div>
+</dialog>
+</div>
+
+<aside class="info-pane" id="info-pane">
+  <div class="panel info-panel">
+    <h2 id="pane-class-title">Class Info</h2>
+    <div id="pane-class"><p class="hint">Pick a class.</p></div>
+  </div>
+  <div class="panel info-panel subclass-panel">
+    <h2>Subclass Info</h2>
+    <div id="pane-subclass"><p class="hint">Pick a subclass.</p></div>
+  </div>
+  <div class="panel info-panel species-panel">
+    <h2 id="pane-species-title">Species Info</h2>
+    <div id="pane-species"><p class="hint">Pick a species.</p></div>
+  </div>
+  <div class="panel info-panel background-panel">
+    <h2 id="pane-background-title">Background Info</h2>
+    <div id="pane-background"><p class="hint">Pick a background.</p></div>
+    <div id="custom-background-editor" hidden>
+      <div id="custom-background-fields"></div>
+      <button type="button" class="btn btn-primary btn-sm" id="save-custom-background">
+        Save Custom Background
+      </button>
+    </div>
+  </div>
+</aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>const SCRIPT_ROOT = {{ request.script_root|tojson }};</script>
+<script src="{{ url_for('static', filename='auto-edit.js') }}"></script>
+<script>
+const IS_EDIT = {{ 'true' if char else 'false' }};
+const sel = document.getElementById('class-select');
+const sub = document.getElementById('subclass-select');
+const lvlInput = document.getElementById('level-input');
+const spSel = document.getElementById('species-select');
+const bgSel = document.getElementById('background-select');
+const rulesSel = document.getElementById('rules-select');
+const rulesQ = () => 'rules=' + encodeURIComponent(rulesSel.value);
+// Options only the other ruleset has are hidden (the current choice always stays).
+const offered = (tag) => !tag || tag === 'both' || tag === rulesSel.value;
+function filterByRules(select) {
+  [...select.options].forEach(o => {
+    const show = !o.value || offered(o.dataset.rules) || o.value === select.value;
+    o.hidden = !show;
+    o.disabled = !show;
+  });
+}
+const bgInput = document.getElementById('background-input');
+const customBgSel = document.getElementById('custom-background-select');
+const customBgId = document.getElementById('custom-background-id');
+const customBgEditor = document.getElementById('custom-background-editor');
+const customBgFields = document.getElementById('custom-background-fields');
+const customBgStatus = document.getElementById('custom-background-status');
+const CURRENT_SUBCLASS = {{ (char['subclass_name'] or '')|tojson }};
+const CUSTOM_BACKGROUND = {{ (custom_background_data|tojson if custom_background_data else (char['background_custom'] if is_edit else '')|tojson) }};
+const INITIAL_BACKGROUND_MODE = {{ ('custom' if is_edit and char['background'] == '__custom__' else 'predefined')|tojson }};
+const SAVED_CUSTOM_BACKGROUNDS = [
+  {% for background in custom_backgrounds %}{{ dict(background)|tojson }}{{ ',' if not loop.last }}{% endfor %}
+];
+const SKILLS = {{ skills|map(attribute=0)|list|tojson }};
+
+let subIndex = {};          // lowercase name -> {name, description}
+let featuresCache = null;   // class features payload
+let speciesCache = {};      // species name -> api payload
+let classSpellCache = {};   // class -> spells payload
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function details(summaryText, bodyText, cls) {
+  const d = el('details', cls);
+  d.appendChild(el('summary', null, summaryText));
+  d.appendChild(el('p', 'info-desc', bodyText || 'No description in database.'));
+  return d;
+}
+
+/* ---------- rules text changed by hand ----------
+   AUTO_TEXT holds the changes ({key: {values, hidden}}), with the same keys the sheet uses. */
+const AUTO_TEXT = {{ auto_text|tojson }};
+const autoKey = (...parts) => parts.map(p => String(p ?? '').trim().toLowerCase()).join('|').slice(0, 300);
+const autoVal = (key, field, original) => AUTO_TEXT[key]?.values?.[field] ?? original;
+// Edit (and Hide) for one entry; redraw shows the result.
+function autoButtons(key, label, orig, canHide, redraw) {
+  const wrap = el('span', 'auto-btns');
+  const set = (entry) => {
+    if (entry.hidden || Object.keys(entry.values).length) AUTO_TEXT[key] = entry; else delete AUTO_TEXT[key];
+    redraw();
+  };
+  const now = AUTO_TEXT[key] || { values: {} };
+  const btn = el('button', 'auto-edit', now.hidden ? 'Restore' : 'Edit');
+  btn.type = 'button';
+  btn.addEventListener('click', ev => {
+    ev.preventDefault(); ev.stopPropagation();
+    if (now.hidden) return set({ values: now.values || {} });
+    window.AutoEdit.open({
+      label, orig, values: now.values || {}, canHide,
+      save: values => set({ values }),
+      reset: () => set({ values: {} }),
+      hide: () => set({ values: now.values || {}, hidden: true }),
+    });
+  });
+  wrap.appendChild(btn);
+  if (now.hidden) wrap.appendChild(el('span', 'auto-tag', ' Hidden'));
+  else if (Object.keys(now.values || {}).length) wrap.appendChild(el('span', 'auto-tag', ' Changed'));
+  return wrap;
+}
+const fmtMod = m => (m >= 0 ? '+' : '') + m;
+
+/* ---------- side panes ---------- */
+function renderClassPane(data) {
+  const pane = document.getElementById('pane-class');
+  const title = document.getElementById('pane-class-title');
+  pane.textContent = '';
+  if (!data || !data.found && !data.subclasses) {
+    title.textContent = 'Class Info';
+    pane.appendChild(el('p', 'warn', `No data for “${sel.value}” in the database.`));
+    return;
+  }
+  title.textContent = `Class: ${data.class}`;
+  const dl = el('dl', 'info-list');
+  dl.appendChild(el('dt', null, 'Hit Die'));       dl.appendChild(el('dd', null, data.hit_die || 'not in database'));
+  dl.appendChild(el('dt', null, 'Spellcasting'));  dl.appendChild(el('dd', null, data.spellcasting_ability || 'none (martial)'));
+  if (data.caster_progression) { dl.appendChild(el('dt', null, 'Caster Type')); dl.appendChild(el('dd', null, data.caster_progression)); }
+  dl.appendChild(el('dt', null, 'Saving Throws')); dl.appendChild(el('dd', null, data.saving_throws.join(', ') || 'None'));
+  pane.appendChild(dl);
+  pane.appendChild(el('p', 'hint', `${data.count} subclass${data.count === 1 ? '' : 'es'} in database.`));
+}
+
+function renderSubPane() {
+  const pane = document.getElementById('pane-subclass');
+  pane.textContent = '';
+  const name = sub.value;
+  if (!name) { pane.appendChild(el('p', 'hint', 'Pick a subclass.')); return; }
+  const s = subIndex[name.toLowerCase()];
+  pane.appendChild(el('p', 'info-title', name));
+  if (!s) { pane.appendChild(el('p', 'warn', `“${name}” not found in the database.`)); return; }
+  pane.appendChild(s.description
+    ? el('p', 'info-desc', s.description)
+    : el('p', 'warn', 'No description for this subclass in the database.'));
+}
+
+function renderSpeciesPane(data) {
+  const pane = document.getElementById('pane-species');
+  const title = document.getElementById('pane-species-title');
+  title.textContent = (data && data.found) ? `Species: ${data.species}` : 'Species Info';
+  pane.textContent = '';
+  if (!data) { pane.appendChild(el('p', 'hint', 'Pick a species.')); return; }
+  if (!data.found) {
+    pane.appendChild(el('p', 'warn', `“${data.species}” not found in the database.`));
+    return;
+  }
+  const dl = el('dl', 'info-list');
+  dl.appendChild(el('dt', null, 'Size'));
+  dl.appendChild(el('dd', null, data.size || 'None'));
+  dl.appendChild(el('dt', null, 'Speed'));
+  const speedCell = el('dd', null, autoVal('v|speed', 'speed_text', data.speed_text || 'None'));
+  speedCell.appendChild(autoButtons('v|speed', 'speed', { speed_text: data.speed_text || '30 ft.' }, false, () => renderSpeciesPane(data)));
+  dl.appendChild(speedCell);
+  dl.appendChild(el('dt', null, 'Ability Bonuses'));
+  dl.appendChild(el('dd', null, data.ability_bonuses_raw ? data.ability_bonuses_raw : 'none in database'));
+  pane.appendChild(dl);
+  if (data.traits.length) {
+    pane.appendChild(el('p', 'info-title', `Traits (${data.traits.length})`));
+    data.traits.forEach(t => {
+      const key = autoKey('t', data.species, t.name);
+      const d = details(autoVal(key, 'name', t.name), autoVal(key, 'description', t.description));
+      d.classList.toggle('auto-off', !!AUTO_TEXT[key]?.hidden);
+      d.appendChild(autoButtons(key, t.name, { name: t.name, description: t.description || '' }, true, () => renderSpeciesPane(data)));
+      pane.appendChild(d);
+    });
+  } else {
+    pane.appendChild(el('p', 'warn', 'No traits for this species in the database.'));
+  }
+  if (data.spells.length) {
+    pane.appendChild(el('p', 'info-title', `Innate Spells (${data.spells.length})`));
+    data.spells.forEach(s => {
+      const line = el('p', 'info-line',
+        `${s.spell_name}${s.gain_level ? ` (from level ${s.gain_level})` : ''}${s.note ? `, ${s.note}` : ''}${s.in_db ? '' : ' [not in spell db]'}`);
+      pane.appendChild(line);
+    });
+  }
+}
+
+function renderBackgroundPane(data) {
+  document.getElementById('pane-background-title').textContent = 'Background Info';
+  const pane = document.getElementById('pane-background');
+  pane.textContent = '';
+  if (!data) { pane.appendChild(el('p', 'hint', 'Pick a background.')); return; }
+  if (!data.found) {
+    pane.appendChild(el('p', 'warn', `“${data.background}” not found in the database.`));
+    return;
+  }
+  const dl = el('dl', 'info-list background-info-list');
+  const bgKey = autoKey('b', data.background);
+  const bgOrig = { skills: (data.skills || []).join(', ') };
+  ['tools', 'languages', 'ability_desc', 'feat', 'equipment'].forEach(f => { bgOrig[f] = data[f] || ''; });
+  [['skills', 'Skill Proficiencies'], ['tools', 'Tool Proficiencies'], ['languages', 'Languages'],
+   ['equipment', 'Equipment'], ['ability_desc', 'Ability Scores'], ['feat', 'Feat']].forEach(([f, label]) => {
+    const value = autoVal(bgKey, f, bgOrig[f]);
+    if (!value) return;
+    dl.appendChild(el('dt', null, label + ':'));
+    dl.appendChild(el('dd', null, value));
+  });
+  dl.appendChild(autoButtons(bgKey, `background: ${data.background}`, bgOrig, false, () => renderBackgroundPane(data)));
+  pane.appendChild(dl);
+  const narrative = (data.description || '').split('\n').filter((line, index, lines) =>
+    !/^[-•]\s*(Skill Proficiencies|Tool Proficiencies|Languages|Ability Scores|Feat|Equipment)::\s*$/i.test(line.trim()) &&
+    !(index > 0 && /^[-•]\s*(Skill Proficiencies|Tool Proficiencies|Languages|Ability Scores|Feat|Equipment)::\s*$/i.test(lines[index - 1].trim()))
+  ).join('\n').trim();
+  if (data.feature_name) {
+    pane.appendChild(el('p', 'info-title', data.feature_name));
+    pane.appendChild(details('Read feature', narrative));
+  } else if (narrative) {
+    pane.appendChild(details('Details', narrative));
+  } else {
+    pane.appendChild(el('p', 'warn', 'No description in the database.'));
+  }
+}
+
+function renderCustomBackgroundPane() {
+  document.getElementById('pane-background-title').textContent = 'Custom Background';
+  const pane = document.getElementById('pane-background');
+  pane.textContent = '';
+  pane.appendChild(el('p', 'hint', 'Edit the custom background on this form page, then save it for reuse.'));
+}
+
+function getCustomBackgroundValues() {
+  const values = {};
+  customBgFields.querySelectorAll('[data-custom-background-field]').forEach(field => {
+    values[field.dataset.customBackgroundField] = field.value.trim();
+  });
+  if (values.skill_1 !== undefined) {
+    values.skills = [values.skill_1, values.skill_2].filter(Boolean).join(', ');
+  }
+  return values;
+}
+
+function renderCustomBackgroundEditor(custom = {}) {
+  customBgEditor.hidden = false;
+  customBgFields.textContent = '';
+  const selectedSkills = (custom.skills || '').split(',').map(skill => skill.trim()).filter(Boolean);
+
+  const addField = (label, field) => {
+    const fieldLabel = el('label', null, label);
+    fieldLabel.appendChild(field);
+    customBgFields.appendChild(fieldLabel);
+  };
+  const name = el('input');
+  name.name = 'background_custom_name';
+  name.dataset.customBackgroundField = 'name';
+  name.value = custom.name || '';
+  addField('Name', name);
+
+  const grid = el('div', 'grid-2');
+  ['Skill Proficiency 1', 'Skill Proficiency 2'].forEach((label, index) => {
+    const select = el('select');
+    select.className = 'background-custom-skill';
+    select.name = `background_custom_skill_${index + 1}`;
+    select.dataset.customBackgroundField = `skill_${index + 1}`;
+    select.appendChild(el('option', null, 'None'));
+    SKILLS.forEach(skill => {
+      const option = el('option', null, skill);
+      option.value = skill;
+      option.selected = skill === selectedSkills[index];
+      select.appendChild(option);
+    });
+    const fieldLabel = el('label', null, label);
+    fieldLabel.appendChild(select);
+    grid.appendChild(fieldLabel);
+  });
+  [['Tool Proficiencies', 'tools'], ['Languages', 'languages'],
+   ['Equipment', 'equipment'], ['Feat', 'feat']].forEach(([label, key]) => {
+    const input = el('input');
+    input.name = `background_custom_${key}`;
+    input.dataset.customBackgroundField = key;
+    input.value = custom[key] || '';
+    const fieldLabel = el('label', null, label);
+    fieldLabel.appendChild(input);
+    grid.appendChild(fieldLabel);
+  });
+  customBgFields.appendChild(grid);
+
+  const description = el('textarea');
+  description.name = 'background_custom_description';
+  description.dataset.customBackgroundField = 'description';
+  description.rows = 5;
+  description.value = custom.description || '';
+  addField('Background Details', description);
+}
+
+/* ---------- features by level ---------- */
+const openFeatures = new Set(); // stay open when one is edited
+function renderFeatures() {
+  const box = document.getElementById('features-box');
+  const subtitle = document.getElementById('features-sub');
+  box.textContent = '';
+  const level = parseInt(lvlInput.value, 10) || 1;
+  subtitle.textContent = '';
+  if (!featuresCache || !featuresCache.found) {
+    box.appendChild(el('p', 'warn', `No class features for “${sel.value}” in the database.`));
+    return;
+  }
+  subtitle.textContent = `${sel.value}, level ${level}`;
+  // Two sections: the class's own features, then the chosen subclass's.
+  const section = (title, list, empty, cls) => {
+    const wrap = el('div', 'feature-section');
+    wrap.appendChild(el('h3', 'feature-section-head', title));
+    const byLvl = {};
+    list.forEach(f => { (byLvl[f.level] = byLvl[f.level] || []).push(f); });
+    const levels = Object.keys(byLvl).map(Number).sort((a, b) => a - b);
+    if (!levels.length) wrap.appendChild(el('p', 'hint', empty));
+    levels.forEach(l => {
+      const grp = el('div', 'feature-level');
+      grp.appendChild(el('h3', 'lvl-head', `Level ${l}`));
+      byLvl[l].forEach(f => {
+        const item = el('div', 'feature-item');
+        const key = autoKey('f', cls, f.subclass || '', f.level, f.name);
+        const head = el('summary', null, autoVal(key, 'name', f.name));
+        item.classList.toggle('auto-off', !!AUTO_TEXT[key]?.hidden);
+        if (f.subclass) head.classList.add('sub-feat');
+        const det = el('details', 'feat-det');
+        det.appendChild(head);
+        det.appendChild(el('p', 'info-desc', autoVal(key, 'description', f.description || '')));
+        det.appendChild(autoButtons(key, f.name, { name: f.name, description: f.description || '' }, true, renderFeatures));
+        det.open = openFeatures.has(key);
+        det.addEventListener('toggle', () => { if (det.open) openFeatures.add(key); else openFeatures.delete(key); });
+        item.appendChild(det);
+        grp.appendChild(item);
+      });
+      wrap.appendChild(grp);
+    });
+    box.appendChild(wrap);
+  };
+  const upTo = featuresCache.features.filter(f => f.level <= level);
+  section(`Class features: ${sel.value}`, upTo.filter(f => !f.subclass), 'No class features at or below this level.', sel.value);
+  if (sub.value) {
+    section(`Subclass features: ${sub.value}`, upTo.filter(f => f.subclass === sub.value), 'No subclass features at or below this level yet.', sel.value);
+  }
+  // Further classes, each up to its own level.
+  mcData().forEach(m => {
+    const data = mcFeatCache[m.class + '|' + rulesSel.value];
+    if (!data) { loadMcFeatures(m.class); return; }
+    if (!data.found) return;
+    const mine = data.features.filter(f => f.level <= m.level);
+    section(`Class features: ${m.class} (level ${m.level})`, mine.filter(f => !f.subclass), 'No class features at this level.', m.class);
+    if (m.subclass) section(`Subclass features: ${m.subclass}`, mine.filter(f => f.subclass === m.subclass), 'No subclass features at this level yet.', m.class);
+  });
+}
+
+async function loadMcFeatures(cls) {
+  const key = cls + '|' + rulesSel.value;
+  if (key in mcFeatCache) return;
+  mcFeatCache[key] = null;
+  try {
+    const res = await fetch(SCRIPT_ROOT + '/api/class_features/' + encodeURIComponent(cls) + '?' + rulesQ());
+    mcFeatCache[key] = await res.json();
+  } catch (e) { mcFeatCache[key] = { found: false }; }
+  renderFeatures();
+}
+
+/* ---------- spells (page 2) ---------- */
+let spellRenderToken = 0;
+function renderClassSpells() {
+  const box = document.getElementById('spells-box');
+  const subtitle = document.getElementById('spells-sub');
+  box.textContent = '';
+  subtitle.textContent = '';
+  if (!sel.value) { box.appendChild(el('p', 'hint', 'Pick a class on page 1 first.')); return; }
+  const lists = [{ cls: sel.value, lvl: parseInt(lvlInput.value, 10) || 1, main: true }]
+    .concat(mcData().map(m => ({ cls: m.class, lvl: m.level, main: false })));
+  const shown = new Set();
+  const token = ++spellRenderToken;
+  (async () => {
+    for (const list of lists) {
+      if (token !== spellRenderToken) return;
+      const part = el('div', 'spell-class-part');
+      box.appendChild(part);
+      await renderSpellList(list, part, shown, subtitle);
+    }
+  })();
+}
+
+async function renderSpellList({ cls, lvl, main }, part, shown, subtitle) {
+  const subName = main ? sub.value : (mcData().find(m => m.class === cls)?.subclass || '');
+  const key = cls + ':' + subName + ':' + lvl + ':' + rulesSel.value;
+  if (!classSpellCache[key]) {
+    try {
+      const res = await fetch(SCRIPT_ROOT + '/spells_for/' + encodeURIComponent(cls) + '?level=' + lvl + '&subclass=' + encodeURIComponent(subName) + '&' + rulesQ()
+        + '&picked=' + SELECTED_SPELLS.map(Number).join(','));
+      classSpellCache[key] = await res.json();
+    } catch (e) { classSpellCache[key] = { found: false, count: 0, max_spell_level: null, spells: [] }; }
+  }
+  const data = classSpellCache[key];
+  if (!data.found) {
+    if (main) part.appendChild(el('p', 'warn', `No spells for “${cls}” in the database (or the class does not cast).`));
+    else part.remove(); // a class that does not cast
+    return;
+  }
+  const capped = data.max_spell_level !== null && data.max_spell_level < 9;
+  const counts = `${data.count} spells available` + (capped ? `, cantrips to level ${data.max_spell_level} castable at ${cls} level ${lvl}` : '');
+  if (main) subtitle.textContent = counts;
+  else {
+    part.appendChild(el('h3', 'spell-class-head', `${cls} spells`));
+    part.appendChild(el('p', 'hint', counts + '. Spells already listed above are not repeated.'));
+  }
+  if (capped) {
+    const tbtn = el('button', 'btn btn-sm', 'Show all spell levels');
+    tbtn.type = 'button';
+    tbtn.addEventListener('click', function () {
+      const extras = part.querySelectorAll('.spell-level-block.extra');
+      const showing = extras.length && !extras[0].hidden;
+      extras.forEach(b => { b.hidden = showing; });
+      tbtn.textContent = showing ? 'Show all spell levels' : 'Show castable levels only';
+    });
+    part.appendChild(tbtn);
+  }
+  const byLvl = {};
+  data.spells.filter(s => !shown.has(Number(s.id))).forEach(s => {
+    shown.add(Number(s.id));
+    if (!spellInfo.has(Number(s.id))) spellInfo.set(Number(s.id), s);
+    (byLvl[s.level] = byLvl[s.level] || []).push(s);
+  });
+  Object.keys(byLvl).map(Number).sort((a, b) => a - b).forEach(lv => {
+    const isExtra = capped && lv > data.max_spell_level;
+    const block = el('div', 'spell-level-block' + (isExtra ? ' extra' : ''));
+    if (isExtra) block.hidden = true;
+    block.appendChild(el('h3', 'spell-level',
+      (lv === 0 ? 'Cantrips' : `Level ${lv}`) + ` (${byLvl[lv].length})` +
+      (isExtra ? ', beyond your current slots' : '')));
+    const grid = el('div', 'spell-grid');
+    byLvl[lv].forEach(s => {
+      const lab = el('label', 'spell-check');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.name = 'spells_selected'; cb.value = s.id;
+      cb.checked = pickedSpells.has(Number(s.id));
+      lab.appendChild(cb);
+      lab.appendChild(document.createTextNode(
+        s.name));
+      lab.appendChild(el('span', 'src-tag', [s.source_abbr, s.concentration ? 'Concentration' : '', s.ritual ? 'Ritual' : ''].filter(Boolean).join(', ')));
+      lab.appendChild(details('description', s.description, 'spell-inline'));
+      grid.appendChild(lab);
+    });
+    block.appendChild(grid);
+    part.appendChild(block);
+  });
+}
+
+// clicking inside an expanded description must not tick the checkbox
+document.getElementById('spells-box').addEventListener('click', ev => {
+  const det = ev.target.closest('details.spell-inline');
+  if (det && !ev.target.closest('summary')) ev.preventDefault();
+});
+
+function renderSpeciesSpellsBox() {
+  const box = document.getElementById('species-spells-box');
+  box.textContent = '';
+  const name = spSel.value;
+  const data = name ? speciesCache[name] : null;
+  if (!name) { box.appendChild(el('p', 'hint', 'Pick a species on page 1. Innate spells appear here automatically.')); return; }
+  if (!data || !data.found) {
+    box.appendChild(el('p', 'warn', `No species data for “${name}” in the database.`));
+    return;
+  }
+  const granted = data.spells.filter(s => s.in_db);
+  if (!granted.length) {
+    box.appendChild(el('p', 'hint', `${name} grants no innate spells in the database.`));
+    return;
+  }
+  granted.forEach(s => {
+    const row = el('div', 'granted-spell');
+    const key = autoKey('s', data.species, s.spell_name);
+    const title = autoVal(key, 'spell_name', s.spell_name);
+    const from = autoVal(key, 'gain_level', s.gain_level);
+    const note = autoVal(key, 'note', s.note);
+    row.classList.toggle('auto-off', !!AUTO_TEXT[key]?.hidden);
+    row.appendChild(el('strong', null, title.charAt(0).toUpperCase() + title.slice(1)));
+    row.appendChild(el('span', 'granted-meta',
+      `: ${from ? `character level ${from}` : 'innate'}${note ? `, ${note}` : ''}${s.school ? `, ${s.school}` : ''}`));
+    row.appendChild(autoButtons(key, s.spell_name, { spell_name: s.spell_name, gain_level: s.gain_level ?? '', note: s.note || '' }, true, renderSpeciesSpellsBox));
+    box.appendChild(row);
+  });
+}
+
+/* ---------- ability scores (page 3) ---------- */
+let scoreMode = 'manual';
+let lastValidScores = {};
+const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8];
+const POINT_BUY_COSTS = {8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9};
+const POINT_BUY_BUDGET = 27;
+
+function scoreInputs() {
+  return [...document.querySelectorAll('.score-input')];
+}
+
+function pointBuySpent() {
+  return scoreInputs().reduce((spent, input) => spent + (POINT_BUY_COSTS[parseInt(input.value, 10)] ?? 0), 0);
+}
+
+function updateScoreMethod() {
+  const hint = document.getElementById('score-method-hint');
+  const budget = document.getElementById('point-buy-budget');
+  document.querySelectorAll('.score-method').forEach(button =>
+    button.classList.toggle('active', button.dataset.mode === scoreMode));
+  scoreInputs().forEach(input => {
+    input.min = scoreMode === 'point-buy' ? '8' : '1';
+    input.max = scoreMode === 'point-buy' ? '15' : '30';
+  });
+  if (scoreMode === 'standard') {
+    hint.textContent = 'Standard array values have been assigned in order; adjust them to assign values to different abilities.';
+  } else if (scoreMode === 'point-buy') {
+    hint.textContent = 'Point buy scores range from 8 to 15. The cost of each score is deducted from your budget.';
+  } else {
+    hint.textContent = 'Enter each ability score manually.';
+  }
+  budget.hidden = scoreMode !== 'point-buy';
+  if (scoreMode === 'point-buy') {
+    budget.textContent = `Point buy: ${pointBuySpent()} / ${POINT_BUY_BUDGET} points spent`;
+    budget.classList.toggle('warn', pointBuySpent() > POINT_BUY_BUDGET);
+  }
+}
+
+function refreshScores() {
+  scoreInputs().forEach(inp => {
+    const key = inp.dataset.key;
+    const score = parseInt(inp.value, 10) || 0;
+    const mEl = document.getElementById('mod-' + key);
+    mEl.textContent = fmtMod(Math.floor((score - 10) / 2));
+  });
+  updateScoreMethod();
+  refreshBuild();
+}
+
+document.querySelectorAll('.score-method').forEach(button => button.addEventListener('click', () => {
+  scoreMode = button.dataset.mode;
+  if (scoreMode === 'standard') {
+    scoreInputs().forEach((input, index) => { input.value = STANDARD_ARRAY[index]; });
+  } else if (scoreMode === 'point-buy') {
+    scoreInputs().forEach(input => {
+      input.value = 8;
+      lastValidScores[input.dataset.key] = input.value;
+    });
+  }
+  refreshScores();
+}));
+
+document.querySelectorAll('.score-input').forEach(input => input.addEventListener('input', () => {
+  if (scoreMode === 'point-buy') {
+    const value = parseInt(input.value, 10);
+    if (!(value in POINT_BUY_COSTS)) input.value = Math.min(15, Math.max(8, value || 8));
+    if (pointBuySpent() > POINT_BUY_BUDGET) {
+      input.value = lastValidScores[input.dataset.key] || 8;
+    } else {
+      lastValidScores[input.dataset.key] = input.value;
+    }
+  }
+  refreshScores();
+}));
+
+function markSources() {
+  const srcEl = document.getElementById('saves-src');
+  srcEl.textContent = sel.value && (classSaves || []).length
+    ? `suggested by ${sel.value}: ${classSaves.join(', ')}` : '';
+  const skEl = document.getElementById('skills-src');
+  const bgName = bgInput.value === '__custom__' ? '' : bgSel.value;
+  const bgData = bgName ? bgCache[bgName] : null;
+  skEl.textContent = bgData && bgData.found && bgData.skill_names.length
+    ? `granted by ${bgName}: ${bgData.skill_names.join(', ')}` : '';
+}
+
+function syncExpertise() {
+  const proficient = new Set([...document.querySelectorAll('#skill-row input:checked')].map(input => input.value));
+  document.querySelectorAll('.expertise-option').forEach(option => {
+    const input = option.querySelector('input');
+    const enabled = proficient.has(option.dataset.skill);
+    option.hidden = !enabled;
+    input.disabled = !enabled;
+    if (!enabled) input.checked = false;
+  });
+}
+
+const autoTicked = new Set();  // boxes ticked for the player
+const touchedBoxes = new Set(); // boxes the player changed: left alone from then on
+['#save-row', '#skill-row'].forEach(row => document.querySelector(row).addEventListener('change', e => touchedBoxes.add(e.target)));
+function applyProfDefaults() {
+  // New characters: tick what the class and background give, and untick what an earlier choice gave.
+  if (!IS_EDIT) {
+    const bgData = bgInput.value === '__custom__' ? null : (bgSel.value ? bgCache[bgSel.value] : null);
+    const skills = bgData && bgData.found ? bgData.skill_names : [];
+    const apply = (row, names) => document.querySelectorAll(`${row} input[name="${row === '#save-row' ? 'save_profs' : 'skill_profs'}"]`).forEach(cb => {
+      if (touchedBoxes.has(cb)) return;
+      const give = names.some(n => n.toLowerCase() === cb.value.toLowerCase());
+      if (give && !cb.checked) { cb.checked = true; autoTicked.add(cb); }
+      else if (!give && autoTicked.has(cb)) { cb.checked = false; autoTicked.delete(cb); }
+    });
+    apply('#save-row', classSaves || []);
+    apply('#skill-row', skills);
+  }
+  syncExpertise();
+}
+
+/* ---------- loaders ---------- */
+async function loadSubclasses(restoreSavedSubclass = false) {
+  subIndex = {};
+
+  // Only restore the saved subclass during the initial edit-page load.
+  // A class change always passes false, so the old subclass can never carry over.
+  // A string keeps that subclass (the rules were switched); true restores the saved one.
+  const selectedSubclass = typeof restoreSavedSubclass === 'string' ? restoreSavedSubclass
+    : restoreSavedSubclass ? CURRENT_SUBCLASS : '';
+  let data = null;
+  try {
+    const res = await fetch(SCRIPT_ROOT + '/subclasses/' + encodeURIComponent(sel.value) + '?' + rulesQ());
+    data = await res.json();
+  } catch (e) { /* fall through */ }
+
+  sub.innerHTML = '<option value="">None</option>';
+
+  if (data) {
+    data.subclasses.forEach(s => {
+      if (!offered(s.rules) && s.name.toLowerCase() !== selectedSubclass.toLowerCase()) return;
+      subIndex[s.name.toLowerCase()] = s;
+      const o = document.createElement('option');
+      o.value = s.name;
+      o.textContent = s.name;
+      sub.appendChild(o);
+    });
+
+    // Restore the saved subclass ONLY on initial edit load.
+    if (selectedSubclass) {
+      const current = [...sub.options].find(
+        o => o.value.toLowerCase() === selectedSubclass.toLowerCase()
+      );
+      if (current) sub.value = current.value;
+    }
+
+    renderClassPane(data);
+  } else {
+    renderClassPane(null);
+  }
+
+  classSaves = data ? data.saving_throws : [];
+  renderSubPane();
+  loadFeatures();
+  applyProfDefaults();
+  markSources();
+}
+
+async function loadFeatures() {
+  featuresCache = null;
+  renderFeatures();
+  try {
+    const res = await fetch(SCRIPT_ROOT + '/api/class_features/' + encodeURIComponent(sel.value) + '?' + rulesQ());
+    featuresCache = await res.json();
+  } catch (e) { /* keep null */ }
+  renderFeatures();
+}
+
+async function loadSpecies() {
+  const name = spSel.value;
+  let data = null;
+  if (name) {
+    if (!speciesCache[name]) {
+      try {
+        const res = await fetch(SCRIPT_ROOT + '/api/species/' + encodeURIComponent(name) + '?' + rulesQ());
+        speciesCache[name] = await res.json();
+      } catch (e) { speciesCache[name] = { found: false, species: name }; }
+    }
+    data = speciesCache[name];
+  }
+  renderSpeciesPane(data);
+  renderSpeciesSpellsBox();
+  refreshScores();
+}
+
+async function loadBackground() {
+  const name = bgSel.value;
+  bgInput.value = name;
+  let data = null;
+  if (name) {
+    if (!bgCache[name]) {
+      try {
+        const res = await fetch(SCRIPT_ROOT + '/api/background/' + encodeURIComponent(name) + '?' + rulesQ());
+        bgCache[name] = await res.json();
+      } catch (e) { bgCache[name] = { found: false, background: name }; }
+    }
+    data = bgCache[name];
+  }
+  renderBackgroundPane(data);
+  applyProfDefaults();
+  markSources();
+}
+
+function customBackgroundFromValue() {
+  if (!customBgSel.value) return {};
+  const selected = SAVED_CUSTOM_BACKGROUNDS.find(background =>
+    String(background.id) === String(customBgSel.value));
+  if (selected) return selected;
+  if (typeof CUSTOM_BACKGROUND === 'object') return { ...CUSTOM_BACKGROUND };
+  if (CUSTOM_BACKGROUND) {
+    try { return JSON.parse(CUSTOM_BACKGROUND); } catch (e) { return { description: CUSTOM_BACKGROUND }; }
+  }
+  return {};
+}
+
+function setBackgroundMode(mode) {
+  const custom = mode === 'custom';
+  document.querySelectorAll('.background-mode').forEach(button =>
+    button.classList.toggle('active', button.dataset.mode === mode));
+  bgSel.hidden = custom;
+  customBgSel.hidden = !custom;
+  customBgEditor.hidden = !custom;
+  if (custom) {
+    bgInput.value = '__custom__';
+    renderCustomBackgroundPane();
+    renderCustomBackgroundEditor(customBackgroundFromValue());
+  } else {
+    bgInput.value = bgSel.value;
+    customBgFields.textContent = '';
+    loadBackground();
+  }
+  applyProfDefaults();
+  markSources();
+}
+
+/* ---------- wizard navigation ---------- */
+let step = 1;
+const TOTAL = 4;
+function gotoStep(n) {
+  step = n;
+  for (let i = 1; i <= TOTAL; i++) document.getElementById('page-' + i).hidden = i !== n;
+  document.querySelectorAll('#wizard-steps li').forEach(li =>
+    li.classList.toggle('active', Number(li.dataset.step) === n));
+  li_done();
+  document.getElementById('btn-back').disabled = n === 1;
+  document.getElementById('btn-next').hidden = n === TOTAL;
+  document.getElementById('btn-submit').hidden = n !== TOTAL;
+  if (n === 2) { renderClassSpells(); renderSpeciesSpellsBox(); }
+  window.scrollTo({ top: 0 });
+}
+function li_done() {
+  document.querySelectorAll('#wizard-steps li').forEach(li =>
+    li.classList.toggle('done', Number(li.dataset.step) < step));
+}
+document.getElementById('btn-next').addEventListener('click', () => gotoStep(Math.min(step + 1, TOTAL)));
+document.getElementById('btn-back').addEventListener('click', () => gotoStep(Math.max(step - 1, 1)));
+document.querySelectorAll('#wizard-steps li').forEach(li =>
+  li.addEventListener('click', () => gotoStep(Number(li.dataset.step))));
+
+/* ---------- init ---------- */
+let classSaves = [];
+let bgCache = {};
+const SELECTED_SPELLS = {{ selected_spells|tojson }};
+const pickedSpells = new Set(SELECTED_SPELLS.map(Number));
+const spellInfo = new Map({{ chosen_spells|tojson }}.map(x => [Number(x.id), x])); // what the chosen list shows
+const items = {{ chosen_items|tojson }};
+const attuned = new Set({{ attuned_items|tojson }}.map(Number));
+const worn = new Map(Object.entries({{ worn_items|tojson }}).map(([id, bonus]) => [Number(id), bonus])); // worn item -> extra bonus
+const CUSTOM_ATTUNED = {{ custom_attuned }}; // own items attuned on the sheet use the same three places
+document.getElementById('spells-box').addEventListener('change', e => {
+  if (e.target.name !== 'spells_selected') return;
+  if (e.target.checked) pickedSpells.add(Number(e.target.value)); else pickedSpells.delete(Number(e.target.value));
+  renderChosenSpells();
+});
+
+/* ---------- searching for spells and equipment ---------- */
+function pickRow(name, meta, warn, more, ...buttons) {
+  const row = el('div', 'pick-row');
+  const main = el('div', 'pick-main');
+  main.appendChild(el('span', 'pick-name', name));
+  main.appendChild(el('span', 'pick-meta', meta.filter(Boolean).join(', ')));
+  if (warn) main.appendChild(el('span', 'pick-meta off-list', warn));
+  const actions = el('div', 'pick-actions');
+  const desc = el('div', 'pick-desc');
+  desc.hidden = true;
+  const info = el('button', 'btn btn-sm', 'Details');
+  info.type = 'button';
+  info.addEventListener('click', async () => {
+    desc.hidden = !desc.hidden;
+    info.textContent = desc.hidden ? 'Details' : 'Hide';
+    if (desc.hidden || desc.dataset.loaded) return;
+    desc.textContent = 'Loading…';
+    try {
+      const d = await (await fetch(`${SCRIPT_ROOT}/api/compendium/${more}`)).json();
+      desc.textContent = '';
+      (d.fields || []).forEach(f => {
+        const line = el('p'); line.appendChild(el('b', null, f.label + ' ')); line.append(f.value); desc.appendChild(line);
+      });
+      desc.appendChild(el('div', 'feat-desc', plainText(d.body) || 'No description.'));
+      desc.dataset.loaded = '1';
+    } catch (e) { desc.textContent = 'Could not load details.'; }
+  });
+  actions.append(info, ...buttons);
+  row.append(main, actions, desc);
+  return row;
+}
+// Compendium text carries [[kind:Name|label]] links and **bold**: show just the words here.
+const plainText = t => String(t || '').replace(/\[\[(?:[a-z]+:)?([^\]|]+)(?:\|([^\]]+))?\]\]/gi, (m, name, label) => label || name).replace(/\*\*/g, '');
+function actionButton(text, cls, onClick) {
+  const b = el('button', 'btn btn-sm ' + (cls || ''), text);
+  b.type = 'button';
+  b.addEventListener('click', () => onClick(b));
+  return b;
+}
+function searchBox(input, list, path, draw) {
+  let seq = 0, timer = null, last = [];
+  const show = () => { list.textContent = ''; last.forEach(r => list.appendChild(draw(r))); };
+  const run = async () => {
+    const q = input.value.trim();
+    const mine = ++seq;
+    last = [];
+    list.textContent = '';
+    if (!q) return;
+    list.appendChild(el('p', 'hint', 'Searching…'));
+    try {
+      const { results } = await (await fetch(SCRIPT_ROOT + path(q))).json();
+      if (mine !== seq) return;
+      last = results;
+      if (results.length) show();
+      else { list.textContent = ''; list.appendChild(el('p', 'hint', 'Nothing found.')); }
+    } catch (e) {
+      if (mine === seq) { list.textContent = ''; list.appendChild(el('p', 'hint', 'Search failed. Try again.')); }
+    }
+  };
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 220); });
+  // Enter searches now; it must not save the character.
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); run(); } });
+  return show;
+}
+const spellMeta = x => [x.level === 0 ? 'Cantrip' : `Level ${x.level}`, x.school, x.concentration ? 'Concentration' : '', x.ritual ? 'Ritual' : '', x.source_abbr];
+const itemMeta = x => [x.rarity && x.rarity !== 'none' ? x.rarity.replace(/\b\w/g, c => c.toUpperCase()) : '',
+  x.kind, x.damage ? `${x.damage} ${x.damage_type || ''}`.trim() : '', x.requires_attunement ? 'Attunement' : '', x.source];
+
+const spellListName = () => (customOf('class', sel.value)?.data?.spell_list) || sel.value;
+const redrawSpellResults = searchBox(document.getElementById('spell-q'), document.getElementById('spell-results'),
+  q => `/api/spells/search?q=${encodeURIComponent(q)}&class=${encodeURIComponent(spellListName())}&${rulesQ()}`,
+  r => {
+    const has = pickedSpells.has(Number(r.id));
+    const add = actionButton(has ? 'Added' : 'Add', '', () => setSpell(r, true));
+    add.disabled = has;
+    return pickRow(r.name, spellMeta(r), r.on_class ? '' : `Not on the ${sel.value} spell list`, `spells/${r.id}`, add);
+  });
+function setSpell(info, on) {
+  const id = Number(info.id);
+  if (on) { pickedSpells.add(id); spellInfo.set(id, info); } else pickedSpells.delete(id);
+  const cb = document.querySelector(`#spells-box input[value="${id}"]`);
+  if (cb) cb.checked = on;
+  renderChosenSpells();
+  redrawSpellResults();
+}
+/* ---------- Armor Class and spell counts, worked out by the server as the form is filled in ---------- */
+let spellPlan = null;
+let buildTimer = null;
+let buildSent = '';
+let buildSeq = 0;
+function refreshBuild() {
+  clearTimeout(buildTimer);
+  buildTimer = setTimeout(async () => {
+    const mods = {};
+    document.querySelectorAll('.score-input').forEach(i => {
+      const hand = document.querySelector(`[name="ov__mod:${i.dataset.key}"]`)?.value.trim();
+      mods[i.dataset.key] = hand ? Number(hand) : Math.floor(((parseInt(i.value, 10) || 10) - 10) / 2);
+    });
+    const body = JSON.stringify({
+      ruleset: rulesSel.value, class_name: sel.value, subclass_name: sub.value, level: lvlInput.value, multiclass: mcData(),
+      species_name: spSel.value, mods, items: items.map(x => x.id), worn: Object.fromEntries(worn), attuned: [...attuned],
+      character: {{ char['id'] if is_edit else 'null' }},
+    });
+    if (body === buildSent) return;
+    const mine = ++buildSeq;
+    try {
+      const res = await fetch(SCRIPT_ROOT + '/api/build-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (mine !== buildSeq) return;
+      buildSent = body;
+      document.getElementById('ac-input').placeholder = data.ac.total;
+      document.getElementById('ac-hint').textContent = `Leave Armor Class empty to have it worked out: ${data.ac.total} (${data.ac.text}). Choose what you wear on the Equipment page.`;
+      spellPlan = data.spells;
+      drawSpellPlan();
+    } catch (e) { /* the boxes still work by hand */ }
+  }, 250);
+}
+function drawSpellPlan() {
+  const box = document.getElementById('plan-cells');
+  document.getElementById('plan-box').hidden = !spellPlan;
+  box.textContent = '';
+  if (!spellPlan) return;
+  const p = spellPlan;
+  const by = {};
+  pickedSpells.forEach(id => { const x = spellInfo.get(id); if (x) by[x.level] = (by[x.level] || 0) + 1; });
+  const grid = el('div', 'spell-plan');
+  const cell = (label, have, most, small, cls) => {
+    const c = el('div', 'plan-cell' + (cls || '') + (most != null && have > most ? ' over' : ''));
+    c.appendChild(el('span', null, label));
+    const b = el('b', null, most != null ? `${have} / ${most}` : String(have));
+    if (cls) { b.append(' '); b.appendChild(el('i', null, 'picked')); }
+    c.appendChild(b);
+    if (small) c.appendChild(el('small', null, small));
+    grid.appendChild(c);
+  };
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  if (p.cantrips || by[0]) cell('Cantrips', by[0] || 0, p.cantrips);
+  const leveled = Object.entries(by).reduce((n, [lv, k]) => n + (Number(lv) && !p.arcanum.includes(Number(lv)) ? k : 0), 0);
+  cell(p.word, leveled, p.spells, p.prepare != null ? `prepare ${p.prepare} at a time` : '');
+  p.levels.filter(r => r.slots || r.pact || r.arcanum || by[r.level]).forEach(r => cell(`${r.name} level`, by[r.level] || 0, null,
+    [r.slots ? plural(r.slots, 'slot') : '', r.pact ? plural(r.pact, 'Pact slot') : '', r.arcanum ? `${r.arcanum} Mystic Arcanum` : ''].filter(Boolean).join(' + ') || 'cast with higher slots', ' level'));
+  box.appendChild(grid);
+  if (p.lines.length) box.appendChild(el('p', 'hint', p.lines.join('. ') + '.'));
+  const shown = new Set(p.levels.map(r => r.level));
+  const high = Object.entries(by).reduce((n, [lv, k]) => n + (Number(lv) && !shown.has(Number(lv)) ? k : 0), 0);
+  if (high) box.appendChild(el('p', 'warn', `${plural(high, 'picked spell')} ${high === 1 ? 'is' : 'are'} above the highest level you have slots for.`));
+}
+document.getElementById('char-form').addEventListener('input', refreshBuild);
+document.getElementById('char-form').addEventListener('change', refreshBuild);
+
+function renderChosenSpells() {
+  drawSpellPlan();
+  const box = document.getElementById('spell-chosen');
+  box.textContent = '';
+  const list = [...pickedSpells].map(id => spellInfo.get(id)).filter(Boolean)
+    .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+  document.getElementById('spell-chosen-head').textContent = list.length ? `Spells on this character (${list.length})` : 'No spells chosen yet.';
+  list.forEach(x => box.appendChild(pickRow(x.name, spellMeta(x), '', `spells/${x.id}`, actionButton('Remove', '', () => setSpell(x, false)))));
+}
+
+const redrawItemResults = searchBox(document.getElementById('item-q'), document.getElementById('item-results'),
+  q => `/api/items/search?q=${encodeURIComponent(q)}&${rulesQ()}`,
+  r => {
+    const has = items.some(x => x.id === r.id);
+    const add = actionButton(has ? 'Added' : 'Add', '', () => { items.push(r); wear(r, false); renderChosenItems(); redrawItemResults(); });
+    add.disabled = has;
+    return pickRow(r.name, itemMeta(r), '', `items/${r.id}`, add);
+  });
+// Puts an item on. swap: take off what is in its place (one armor, one Shield); otherwise only if free.
+function wear(x, swap) {
+  if (!x.slot) return;
+  const same = x.slot === 'other' ? [] : items.filter(o => o !== x && o.slot === x.slot && worn.has(o.id));
+  if (same.length && !swap) return;
+  same.forEach(o => worn.delete(o.id));
+  worn.set(x.id, worn.get(x.id) || 0);
+}
+function renderChosenItems() {
+  refreshBuild();
+  const box = document.getElementById('item-chosen');
+  box.textContent = '';
+  const used = attuned.size + CUSTOM_ATTUNED;
+  document.getElementById('item-chosen-head').textContent = items.length
+    ? `Carried items (${items.length}), attuned ${used}/3` : 'No items chosen yet.';
+  items.forEach(x => {
+    const buttons = [];
+    if (x.slot) {
+      const on = worn.has(x.id);
+      const b = actionButton(on ? 'Worn' : 'Wear', '', () => {
+        if (on) worn.delete(x.id); else wear(x, true);
+        renderChosenItems();
+      });
+      b.setAttribute('aria-pressed', String(on));
+      buttons.push(b);
+    }
+    if (x.requires_attunement) {
+      const on = attuned.has(x.id);
+      const b = actionButton(on ? 'End attunement' : 'Attune', '', () => {
+        if (on) attuned.delete(x.id); else attuned.add(x.id);
+        renderChosenItems();
+      });
+      b.setAttribute('aria-pressed', String(on));
+      b.disabled = !on && used >= 3;
+      if (b.disabled) b.title = 'A character can be attuned to at most three items.';
+      buttons.push(b);
+    }
+    buttons.push(actionButton('Remove', '', () => {
+      items.splice(items.indexOf(x), 1);
+      attuned.delete(x.id);
+      worn.delete(x.id);
+      renderChosenItems();
+      redrawItemResults();
+    }));
+    box.appendChild(pickRow(x.name, itemMeta(x), '', `items/${x.id}`, ...buttons));
+  });
+}
+
+/* ---------- multiclass (2024 rules) ---------- */
+const CLASS_META = {{ class_meta|tojson }};
+let CUSTOM = {{ custom_entries|tojson }};
+const MC_INITIAL = {{ multiclass|tojson }};
+const SPELL_LISTS = {{ classes|selectattr('spellcasting_ability')|map(attribute='name')|list|tojson }};
+const ABILITY_LABELS = ['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma'];
+const mcRows = document.getElementById('mc-rows');
+const mcInput = document.getElementById('mc-input');
+let mcFeatCache = {};
+let mcSubCache = {};
+
+const scoreOf = label => parseInt(document.querySelector(`.score-input[data-key="${label.toLowerCase()}"]`)?.value, 10) || 0;
+function unmet(cls) {
+  return ((CLASS_META[cls] || {}).primary || []).filter(group => !group.some(a => scoreOf(a) >= 13))
+    .map(group => `${group.join(' or ')} 13`);
+}
+function mcData() {
+  return [...mcRows.querySelectorAll('.mc-row')].map(row => ({
+    class: row.querySelector('.mc-class').value,
+    subclass: row.querySelector('.mc-sub').value,
+    level: Math.max(1, Math.min(19, parseInt(row.querySelector('.mc-level').value, 10) || 1)),
+  })).filter(m => m.class);
+}
+function classNames() {
+  return Object.keys(CLASS_META).sort((a, b) => a.localeCompare(b));
+}
+function fillMcClassOptions(select, keep) {
+  const taken = new Set([sel.value, ...mcData().map(m => m.class)]);
+  select.textContent = '';
+  select.appendChild(new Option('Choose a class', ''));
+  classNames().forEach(name => {
+    if (taken.has(name) && name !== keep) return;
+    select.appendChild(new Option(name + (CLASS_META[name].custom ? ' (homebrew)' : ''), name));
+  });
+  select.value = keep || '';
+}
+async function fillMcSubs(row, keep) {
+  const cls = row.querySelector('.mc-class').value;
+  const select = row.querySelector('.mc-sub');
+  select.textContent = '';
+  select.appendChild(new Option('None', ''));
+  if (!cls) return;
+  const key = cls + '|' + rulesSel.value;
+  if (!mcSubCache[key]) {
+    try {
+      const res = await fetch(SCRIPT_ROOT + '/subclasses/' + encodeURIComponent(cls) + '?' + rulesQ());
+      mcSubCache[key] = await res.json();
+    } catch (e) { mcSubCache[key] = { subclasses: [] }; }
+  }
+  (mcSubCache[key].subclasses || []).forEach(sc => {
+    if (!offered(sc.rules) && sc.name !== keep) return;
+    select.appendChild(new Option(sc.name + (sc.custom ? ' (homebrew)' : ''), sc.name));
+  });
+  select.value = keep || '';
+}
+function addMcRow(m = {}) {
+  const row = el('div', 'mc-row');
+  row.innerHTML = `
+    <label>Class <select class="mc-class"></select></label>
+    <label>Subclass <select class="mc-sub"><option value="">None</option></select></label>
+    <label>Levels <input type="number" class="mc-level" min="1" max="19" value="${Number(m.level) || 1}" inputmode="numeric"></label>
+    <button type="button" class="btn btn-sm mc-remove" aria-label="Remove this class">Remove</button>
+    <p class="mc-info hint"></p>`;
+  mcRows.appendChild(row);
+  fillMcClassOptions(row.querySelector('.mc-class'), m.class || '');
+  fillMcSubs(row, m.subclass || '');
+  return row;
+}
+function syncMc() {
+  const rows = mcData();
+  mcInput.value = JSON.stringify(rows);
+  const main = Math.max(1, parseInt(lvlInput.value, 10) || 1);
+  const total = main + rows.reduce((n, m) => n + m.level, 0);
+  document.getElementById('level-label').textContent = rows.length ? `${sel.value || 'Class'} level` : 'Level';
+  document.getElementById('mc-total').textContent = rows.length
+    ? `character level ${total} (${[`${sel.value} ${main}`].concat(rows.map(m => `${m.class} ${m.level}`)).join(' + ')})${total > 20 ? ', more than 20: the extra levels are dropped' : ''}`
+    : '';
+  mcRows.querySelectorAll('.mc-row').forEach(row => {
+    const cls = row.querySelector('.mc-class').value;
+    const info = row.querySelector('.mc-info');
+    if (!cls) { info.textContent = 'Choose the class to add.'; info.classList.remove('warn'); return; }
+    const needs = [...unmet(sel.value).map(n => `${sel.value} needs ${n}`), ...unmet(cls).map(n => `${cls} needs ${n}`)];
+    const gives = (CLASS_META[cls] || {}).mc_profs;
+    info.textContent = (needs.length ? `Below the 2024 minimum: ${needs.join('; ')} (the DM can allow it). ` : 'Ability minimums met. ')
+      + (gives ? `As a new class it gives: ${gives}.` : '');
+    info.classList.toggle('warn', needs.length > 0);
+  });
+}
+function refreshMcOptions() {
+  mcRows.querySelectorAll('.mc-row').forEach(row => {
+    const select = row.querySelector('.mc-class');
+    fillMcClassOptions(select, select.value);
+  });
+}
+document.getElementById('mc-add').addEventListener('click', () => {
+  const row = addMcRow();
+  refreshMcOptions();
+  syncMc();
+  row.querySelector('.mc-class').focus();
+});
+mcRows.addEventListener('change', async e => {
+  const row = e.target.closest('.mc-row');
+  if (!row) return;
+  if (e.target.matches('.mc-class')) {
+    await fillMcSubs(row, '');
+    refreshMcOptions();
+  }
+  syncMc();
+  renderFeatures();
+  if (step === 2) renderClassSpells();
+});
+mcRows.addEventListener('input', e => { if (e.target.matches('.mc-level')) syncMc(); });
+mcRows.addEventListener('click', e => {
+  const rm = e.target.closest('.mc-remove');
+  if (!rm) return;
+  rm.closest('.mc-row').remove();
+  refreshMcOptions();
+  syncMc();
+  refreshBuild();
+  renderFeatures();
+});
+document.querySelectorAll('.score-input').forEach(input => input.addEventListener('input', syncMc));
+
+/* ---------- homebrew classes, subclasses and species ---------- */
+const hbDialog = document.getElementById('hb-dialog');
+const hbFields = document.getElementById('hb-fields');
+let hbEditing = null; // { kind, entry }
+const KIND_LABEL = { class: 'Class', subclass: 'Subclass', species: 'Species' };
+const customOf = (kind, name, parent) => CUSTOM.find(e => e.kind === kind && e.name === name && (parent == null || e.parent === parent));
+function hbSelect(name, options, value) {
+  const s = el('select');
+  s.dataset.f = name;
+  options.forEach(([v, t]) => s.appendChild(new Option(t, v)));
+  s.value = value ?? '';
+  return s;
+}
+function hbField(label, control, cls) {
+  const l = el('label', cls || null, label);
+  l.appendChild(control);
+  return l;
+}
+function hbRows(title, key, rows, withLevel) {
+  const wrap = el('div', 'hb-rows');
+  wrap.dataset.list = key;
+  wrap.appendChild(el('p', 'info-title', title));
+  const list = el('div', 'hb-row-list');
+  wrap.appendChild(list);
+  const add = (r = {}) => {
+    const item = el('div', 'hb-row');
+    if (withLevel) {
+      const lv = el('input'); lv.type = 'number'; lv.min = 1; lv.max = 20; lv.value = r.level || 1; lv.dataset.r = 'level'; lv.inputMode = 'numeric';
+      item.appendChild(hbField('Level', lv, 'hb-lv'));
+    }
+    const nm = el('input'); nm.value = r.name || ''; nm.dataset.r = 'name'; nm.maxLength = 80;
+    item.appendChild(hbField('Name', nm, 'hb-nm'));
+    const ds = el('textarea'); ds.rows = 3; ds.value = r.description || ''; ds.dataset.r = 'description';
+    item.appendChild(hbField('Description', ds, 'hb-ds'));
+    const rm = el('button', 'btn btn-sm hb-row-rm', 'Remove'); rm.type = 'button';
+    rm.addEventListener('click', () => item.remove());
+    item.appendChild(rm);
+    list.appendChild(item);
+  };
+  (rows || []).forEach(add);
+  const btn = el('button', 'btn btn-sm', withLevel ? '+ Feature' : '+ Trait'); btn.type = 'button';
+  btn.addEventListener('click', () => add());
+  wrap.appendChild(btn);
+  return wrap;
+}
+function openHomebrew(kind, entry) {
+  hbEditing = { kind, entry };
+  const d = (entry && entry.data) || {};
+  document.getElementById('hb-title').textContent = `${entry ? 'Edit' : 'New'} homebrew ${KIND_LABEL[kind].toLowerCase()}`;
+  document.getElementById('hb-error').textContent = '';
+  document.getElementById('hb-delete').hidden = !(entry && entry.can_edit);
+  hbFields.textContent = '';
+  const name = el('input'); name.dataset.f = 'name'; name.value = entry ? entry.name : ''; name.maxLength = 60; name.required = true;
+  hbFields.appendChild(hbField('Name', name));
+  const grid = el('div', 'grid-2');
+  hbFields.appendChild(grid);
+  const abil = [['', 'None']].concat(ABILITY_LABELS.map(a => [a, a]));
+  if (kind === 'class') {
+    grid.appendChild(hbField('Hit Die', hbSelect('hit_die', [['6', 'd6'], ['8', 'd8'], ['10', 'd10'], ['12', 'd12']], String(d.hit_die || 8))));
+    grid.appendChild(hbField('Spellcasting', hbSelect('progression', [['', 'None'], ['full', 'Full caster'], ['half', 'Half caster'], ['third', 'Third caster'], ['pact', 'Pact Magic']], d.progression || '')));
+    grid.appendChild(hbField('Spellcasting ability', hbSelect('spell_ability', [['', 'None'], ['int', 'Intelligence'], ['wis', 'Wisdom'], ['cha', 'Charisma']], d.spell_ability || '')));
+    grid.appendChild(hbField('Spell list', hbSelect('spell_list', [['', 'None']].concat(SPELL_LISTS.map(n => [n, `${n} spells`])), d.spell_list || '')));
+    grid.appendChild(hbField('Main ability (multiclassing)', hbSelect('primary_1', abil, (d.primary || [])[0] || '')));
+    grid.appendChild(hbField('Second main ability', hbSelect('primary_2', abil, (d.primary || [])[1] || '')));
+    grid.appendChild(hbField('Saving throw', hbSelect('save_1', abil, (d.saves || [])[0] || '')));
+    grid.appendChild(hbField('Second saving throw', hbSelect('save_2', abil, (d.saves || [])[1] || '')));
+    const mp = el('input'); mp.dataset.f = 'mc_profs'; mp.value = d.mc_profs || ''; mp.maxLength = 300;
+    hbFields.appendChild(hbField('Gives as a second class (proficiencies)', mp));
+  }
+  if (kind === 'subclass') {
+    const parent = entry ? entry.parent : sel.value;
+    grid.appendChild(hbField('For the class', hbSelect('parent', classNames().map(n => [n, n]), parent)));
+  }
+  if (kind === 'species') {
+    grid.appendChild(hbField('Size', hbSelect('size', ['Tiny', 'Small', 'Medium', 'Large', 'Small or Medium'].map(x => [x, x]), d.size || 'Medium')));
+    const sp = el('input'); sp.type = 'number'; sp.min = 0; sp.max = 120; sp.step = 5; sp.value = d.speed || 30; sp.dataset.f = 'speed'; sp.inputMode = 'numeric';
+    grid.appendChild(hbField('Speed (ft)', sp));
+    const ab = el('input'); ab.dataset.f = 'ability'; ab.value = d.ability || ''; ab.maxLength = 200; ab.placeholder = 'e.g. +2 Dex, +1 Wis (2014-style), or leave empty';
+    hbFields.appendChild(hbField('Ability scores', ab));
+  }
+  const desc = el('textarea'); desc.rows = 4; desc.dataset.f = 'description'; desc.value = d.description || '';
+  hbFields.appendChild(hbField('Description', desc));
+  hbFields.appendChild(kind === 'species' ? hbRows('Traits', 'traits', d.traits, false) : hbRows('Features by level', 'features', d.features, true));
+  if (hbDialog.showModal) hbDialog.showModal(); else hbDialog.setAttribute('open', '');
+  name.focus();
+}
+function closeHomebrew() { if (hbDialog.close) hbDialog.close(); else hbDialog.removeAttribute('open'); hbEditing = null; }
+function readHomebrew() {
+  const f = k => hbFields.querySelector(`[data-f="${k}"]`)?.value?.trim() ?? '';
+  const rows = key => [...hbFields.querySelectorAll(`[data-list="${key}"] .hb-row`)].map(r => ({
+    level: parseInt(r.querySelector('[data-r="level"]')?.value, 10) || 1,
+    name: r.querySelector('[data-r="name"]').value.trim(),
+    description: r.querySelector('[data-r="description"]').value.trim(),
+  })).filter(r => r.name);
+  const kind = hbEditing.kind;
+  const data = { description: f('description') };
+  if (kind === 'class') Object.assign(data, {
+    hit_die: Number(f('hit_die')), progression: f('progression'), spell_ability: f('spell_ability'), spell_list: f('spell_list'),
+    primary: [f('primary_1'), f('primary_2')].filter(Boolean), saves: [f('save_1'), f('save_2')].filter(Boolean),
+    mc_profs: f('mc_profs'), features: rows('features'),
+  });
+  if (kind === 'subclass') data.features = rows('features');
+  if (kind === 'species') Object.assign(data, { size: f('size'), speed: Number(f('speed')) || 30, ability: f('ability'), traits: rows('traits') });
+  return { kind, id: hbEditing.entry ? hbEditing.entry.id : undefined, name: f('name'), parent: f('parent'), data };
+}
+function homebrewChanged(entry, removed) {
+  CUSTOM = CUSTOM.filter(e => e.id !== entry.id);
+  if (!removed) CUSTOM.push(entry);
+  speciesCache = {}; classSpellCache = {}; mcFeatCache = {}; mcSubCache = {};
+  const old = hbEditing && hbEditing.entry ? hbEditing.entry.name : null;
+  if (entry.kind === 'class') {
+    if (old && old !== entry.name) delete CLASS_META[old];
+    if (removed) delete CLASS_META[entry.name];
+    else CLASS_META[entry.name] = { primary: (entry.data.primary || []).map(a => [a]), mc_profs: entry.data.mc_profs || '', hit_die: entry.data.hit_die, custom: true, id: entry.id };
+    [...sel.options].filter(o => o.dataset.custom && (o.value === old || o.value === entry.name)).forEach(o => o.remove());
+    if (!removed) { const o = new Option(`${entry.name} (homebrew)`, entry.name); o.dataset.custom = '1'; sel.add(o); }
+    sel.value = removed ? (sel.options[0]?.value || '') : entry.name;
+    sel.dispatchEvent(new Event('change'));
+    refreshMcOptions();
+  } else if (entry.kind === 'species') {
+    [...spSel.options].filter(o => o.dataset.custom && (o.value === old || o.value === entry.name)).forEach(o => o.remove());
+    if (!removed) { const o = new Option(`${entry.name} (homebrew)`, entry.name); o.dataset.custom = '1'; o.dataset.rules = 'both'; spSel.add(o); }
+    spSel.value = removed ? '' : entry.name;
+    loadSpecies();
+  } else if (entry.parent === sel.value) {
+    loadSubclasses(removed ? '' : entry.name);
+  }
+  syncHomebrewButtons();
+}
+function syncHomebrewButtons() {
+  const editable = (kind, name, parent) => { const e = name && customOf(kind, name, parent); return !!(e && e.can_edit); };
+  document.querySelector('[data-hb-edit="class"]').hidden = !editable('class', sel.value);
+  document.querySelector('[data-hb-edit="subclass"]').hidden = !editable('subclass', sub.value, sel.value);
+  document.querySelector('[data-hb-edit="species"]').hidden = !editable('species', spSel.value);
+}
+document.querySelectorAll('[data-hb-new]').forEach(b => b.addEventListener('click', () => openHomebrew(b.dataset.hbNew, null)));
+document.querySelectorAll('[data-hb-edit]').forEach(b => b.addEventListener('click', () => {
+  const kind = b.dataset.hbEdit;
+  const entry = kind === 'class' ? customOf('class', sel.value) : kind === 'species' ? customOf('species', spSel.value) : customOf('subclass', sub.value, sel.value);
+  if (entry) openHomebrew(kind, entry);
+}));
+document.getElementById('hb-cancel').addEventListener('click', closeHomebrew);
+document.getElementById('hb-save').addEventListener('click', async () => {
+  const err = document.getElementById('hb-error');
+  const body = readHomebrew();
+  if (!body.name) { err.textContent = 'Give it a name.'; return; }
+  try {
+    const res = await fetch(SCRIPT_ROOT + '/api/custom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const saved = await res.json();
+    if (!res.ok) throw new Error(saved.error || 'Could not save.');
+    homebrewChanged(saved, false);
+    closeHomebrew();
+  } catch (e) { err.textContent = e.message; }
+});
+document.getElementById('hb-delete').addEventListener('click', async () => {
+  const entry = hbEditing && hbEditing.entry;
+  if (!entry || !confirm(`Delete the homebrew ${KIND_LABEL[entry.kind].toLowerCase()} "${entry.name}"? Characters that use it keep the name but lose its details.`)) return;
+  const res = await fetch(SCRIPT_ROOT + '/api/custom/' + entry.id, { method: 'DELETE' });
+  if (!res.ok) { document.getElementById('hb-error').textContent = 'Could not delete it.'; return; }
+  homebrewChanged(entry, true);
+  closeHomebrew();
+});
+hbDialog.addEventListener('cancel', () => { hbEditing = null; });
+
+sel.addEventListener('change', async () => {
+  // Any user-initiated class change must clear the subclass first.
+  // Do not restore CURRENT_SUBCLASS here.
+  sub.value = '';
+  renderSubPane();
+  // The new first class cannot also be a further class.
+  mcRows.querySelectorAll('.mc-row').forEach(row => { if (row.querySelector('.mc-class').value === sel.value) row.remove(); });
+  refreshMcOptions();
+  syncMc();
+  syncHomebrewButtons();
+  await loadSubclasses(false);
+});
+sub.addEventListener('change', () => { renderSubPane(); renderFeatures(); syncHomebrewButtons(); if (step === 2) renderClassSpells(); });
+spSel.addEventListener('change', syncHomebrewButtons);
+lvlInput.addEventListener('change', () => { syncMc(); renderFeatures(); renderClassSpells(); });
+lvlInput.addEventListener('input', syncMc);
+spSel.addEventListener('change', loadSpecies);
+spSel.addEventListener('change', () => filterByRules(spSel));
+bgSel.addEventListener('change', () => filterByRules(bgSel));
+rulesSel.addEventListener('change', async () => {
+  // Everything looked up so far belongs to the other ruleset.
+  speciesCache = {}; bgCache = {}; classSpellCache = {}; mcFeatCache = {}; mcSubCache = {};
+  for (const select of [spSel, bgSel]) {
+    const o = select.selectedOptions[0];
+    if (o && o.value && !offered(o.dataset.rules)) select.value = '';
+    filterByRules(select);
+  }
+  await loadSubclasses(sub.value);
+  await loadSpecies();
+  if (bgInput.value !== '__custom__') await loadBackground();
+  if (step === 2) renderClassSpells();
+});
+bgSel.addEventListener('change', loadBackground);
+document.querySelectorAll('.background-mode').forEach(button =>
+  button.addEventListener('click', () => setBackgroundMode(button.dataset.mode)));
+customBgSel.addEventListener('change', () => {
+  customBgId.value = customBgSel.value;
+  renderCustomBackgroundEditor(customBackgroundFromValue());
+});
+customBgEditor.addEventListener('change', event => {
+  if (!event.target.matches('.background-custom-skill')) return;
+  const selected = [...document.querySelectorAll('[data-custom-background-field^="skill_"]')]
+    .map(select => select.value.toLowerCase()).filter(Boolean);
+  document.querySelectorAll('#skill-row input[name="skill_profs"]').forEach(input => {
+    input.checked = selected.includes(input.value.toLowerCase()) || input.checked;
+  });
+});
+customBgEditor.addEventListener('click', async event => {
+  if (!event.target.matches('#save-custom-background')) return;
+  const values = getCustomBackgroundValues();
+  if (!values.name) {
+    customBgStatus.textContent = 'Enter a name before saving.';
+    return;
+  }
+  customBgStatus.textContent = 'Saving…';
+  const payload = { ...values };
+  if (customBgId.value) payload.id = customBgId.value;
+  try {
+    const response = await fetch(SCRIPT_ROOT + '/api/custom-backgrounds', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const saved = await response.json();
+    if (!response.ok) throw new Error(saved.error || 'Unable to save.');
+    const existing = SAVED_CUSTOM_BACKGROUNDS.findIndex(background => background.id === saved.id);
+    if (existing >= 0) SAVED_CUSTOM_BACKGROUNDS[existing] = saved;
+    else SAVED_CUSTOM_BACKGROUNDS.push(saved);
+    const option = [...customBgSel.options].find(item => item.value === String(saved.id));
+    if (option) option.textContent = saved.name || 'Custom Background';
+    else {
+      const newOption = new Option(saved.name || 'Custom Background', saved.id);
+      customBgSel.add(newOption, customBgSel.options[1] || null);
+    }
+    customBgSel.value = String(saved.id);
+    customBgId.value = saved.id;
+    customBgStatus.textContent = 'Saved. This background is now available for reuse.';
+  } catch (error) {
+    customBgStatus.textContent = error.message;
+  }
+});
+document.getElementById('skill-row').addEventListener('change', syncExpertise);
+// Unsaved changes: the table asks before closing the editor (window.sheetUnsaved), and the browser
+// before leaving the page.
+let formTouched = false;
+const listsNow = () => JSON.stringify([items.map(x => x.id), [...pickedSpells], [...attuned], [...worn], AUTO_TEXT]);
+const listsAtOpen = listsNow();
+for (const type of ['input', 'change']) {
+  document.getElementById('char-form').addEventListener(type, (e) => { if (e.isTrusted) formTouched = true; });
+}
+let formSent = false;
+Object.defineProperty(window, 'sheetUnsaved', {
+  get: () => !formSent && (formTouched || listsNow() !== listsAtOpen),
+  set: (v) => { formSent = !v; }
+});
+window.addEventListener('beforeunload', (e) => { if (window.sheetUnsaved) e.preventDefault(); });
+document.getElementById('char-form').addEventListener('submit', () => {
+  window.sheetUnsaved = false;
+  mcInput.value = JSON.stringify(mcData());
+  // Spells: send every spell the character has, not only the ticked boxes on the Spells page.
+  // That page lists only the class spell lists, and only once it has been opened, so spells
+  // added from the sheet's search (or never shown) used to be dropped on save.
+  const form = document.getElementById('char-form');
+  document.querySelectorAll('#spells-box input[name="spells_selected"]').forEach(cb => cb.removeAttribute('name'));
+  form.querySelectorAll('[data-spell-sent]').forEach(x => x.remove());
+  const hidden = (name, value) => {
+    const h = document.createElement('input');
+    h.type = 'hidden'; h.name = name; h.value = value; h.dataset.spellSent = '1';
+    form.appendChild(h);
+  };
+  pickedSpells.forEach(id => hidden('spells_selected', id));
+  hidden('spells_sent', '1');
+  items.forEach(x => hidden('items_selected', x.id));
+  attuned.forEach(id => hidden('items_attuned', id));
+  hidden('items_worn', JSON.stringify(Object.fromEntries(worn)));
+  hidden('items_sent', '1');
+  hidden('auto_text', JSON.stringify(AUTO_TEXT));
+  // Do not restore CURRENT_SUBCLASS here. If the class was changed,
+  // an empty subclass is intentional.
+});
+// Bonuses & numbers: "Auto" empties a box (automatic again) and shows only while a number is set.
+document.querySelectorAll('.ov-row').forEach(row => {
+  const input = row.querySelector('input');
+  const auto = row.querySelector('[data-ov-auto]');
+  const sync = () => { const set = input.value.trim() !== ''; auto.hidden = !set; row.classList.toggle('set', set); };
+  input.addEventListener('input', sync);
+  auto.addEventListener('click', () => { input.value = ''; sync(); input.focus(); });
+});
+
+(async function init() {
+  MC_INITIAL.forEach(m => addMcRow(m));
+  refreshMcOptions();
+  syncMc();
+  filterByRules(spSel);
+  filterByRules(bgSel);
+  // On edit, restore the subclass saved with this character exactly once.
+  // On create, start with an empty subclass.
+  await loadSubclasses(IS_EDIT);
+  await loadSpecies();
+  setBackgroundMode(INITIAL_BACKGROUND_MODE);
+  if (INITIAL_BACKGROUND_MODE === 'custom') {
+    customBgId.value = customBgSel.value;
+  }
+  syncExpertise();
+  renderChosenSpells();
+  renderChosenItems();
+  refreshScores();
+  syncMc();
+  syncHomebrewButtons();
+  initializingForm = false;
+})();
+gotoStep(1);
+</script>
+{% endblock %}

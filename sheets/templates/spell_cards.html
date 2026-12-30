@@ -1,0 +1,36 @@
+{# One card per spell. cards: the spells; spell_mode: 'prepared' (on this sheet) or 'castable' (to add).
+   Dice and the attack roll on the table when clicked (data-roll, see oracle-bridge.js). #}
+<div class="spell-cards">
+  {% for s in cards %}
+  <article class="spell-card">
+    <header>
+      <h4>{{ s.name }}</h4>
+      <div class="spell-acts">
+        {%- if s.id in v.chosen_spell_ids and spell_mode == 'prepared' -%}<button type="button" class="spell-act remove" data-spell-remove="{{ s.id }}" data-name="{{ s.name }}" title="Remove from this sheet">Remove</button>
+        {%- elif spell_mode == 'prepared' %}<span class="spell-tag" title="Granted by species">Species</span>
+        {%- elif s.id in v.chosen_spell_ids %}<span class="spell-tag on">Added</span>
+        {%- else %}<button type="button" class="spell-act add" data-spell-add="{{ s.id }}" data-name="{{ s.name }}" title="Add to prepared/known spells">Add</button>{% endif %}
+        {% if spell_mode == 'prepared' %}<button type="button" class="auto-edit" data-auto-edit="{{ s.auto_key }}" aria-label="Edit {{ s.name }}">Edit</button>{% endif %}
+      </div>
+      <p class="spell-kind">{{ 'Cantrip' if s.level == 0 else 'Level ' ~ s.level }}{% if s.school %}, {{ s.school }}{% endif %}{% if s.concentration %}, <b>Concentration</b>{% endif %}{% if s.ritual %}, <b>Ritual</b>{% endif %}</p>
+    </header>
+    {% if s.attack_roll or s.damage_dice or s.heal_dice or s.save_dc %}
+    <div class="spell-rolls">
+      {% if s.attack_roll %}<button type="button" class="roll-chip" data-roll="1d20{{ s.attack_roll }}" data-roll-label="{{ s.name }} attack"><small>Attack</small>{{ s.attack_roll }}</button>{% endif %}
+      {% if s.damage_dice %}{% set kinds = (s.damage_type or '').split(', ') %}{% set rolls = s.damage_dice.split(',') %}{% for d in rolls %}<button type="button" class="roll-chip" data-roll="{{ d|trim }}" data-roll-label="{{ s.name }} damage"><small>Damage</small>{{ d|trim }} {{ kinds[loop.index0] if kinds|length == rolls|length else (s.damage_type or '') if kinds|length < 4 else '' }}</button>{% endfor %}{% endif %}
+      {% if s.heal_dice %}<button type="button" class="roll-chip" data-roll="{{ s.heal_dice }}" data-roll-label="{{ s.name }} healing"><small>Healing</small>{{ s.heal_dice }}</button>{% endif %}
+      {% if s.save_dc %}<span class="roll-chip plain"><small>{{ s.saving_throw }} save</small>DC {{ s.save_dc }}</span>{% endif %}
+    </div>
+    {% endif %}
+    <dl class="spell-facts">
+      <div><dt>Casting time</dt><dd>{{ s.casting_time or 'None' }}</dd></div>
+      <div><dt>Range</dt><dd>{{ s.range or 'None' }}</dd></div>
+      <div><dt>Duration</dt><dd>{{ s.duration or 'None' }}</dd></div>
+      <div><dt>Components</dt><dd>{{ s.components or 'None' }}</dd></div>
+    </dl>
+    {% set long = (s.description or '')|length > 340 %}
+    <div class="spell-desc{{ ' clamped' if long }}">{{ s.description or 'No description in database.' }}</div>
+    <footer>{% if long %}<button type="button" class="spell-more" aria-expanded="false">Read more</button>{% endif %}<span class="src-tag">{{ s.source_abbr }}</span></footer>
+  </article>
+  {% endfor %}
+</div>

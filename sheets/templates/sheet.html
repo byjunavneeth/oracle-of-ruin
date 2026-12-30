@@ -1,0 +1,729 @@
+{% extends "base.html" %}
+{% block title %}{{ v.row['name'] }} | Oracle of Ruin{% endblock %}
+{% macro tohit(val) -%}
+{%- set s = (val or '')|string|trim -%}
+{{ s if s[:1] in ['+', '-'] else '+' ~ s }}
+{%- endmacro %}
+{% macro hidden_auto(v, kinds, title) -%}
+{% for k, e in v.auto_entries.items() if e.hidden and k[0] in kinds %}{% if loop.first %}
+<details class="panel auto-hidden"><summary>{{ title }}</summary><ul class="pill-list">{% endif %}
+<li>{{ e.label }} <button type="button" class="auto-edit" data-auto-restore="{{ k }}">Restore</button></li>{% if loop.last %}</ul></details>{% endif %}{% endfor %}
+{%- endmacro %}
+{% macro edit_auto(x) -%}
+<button type="button" class="auto-edit" data-auto-edit="{{ x.auto_key }}" aria-label="Edit this entry">Edit</button>{% if x.auto_edited %} <span class="auto-tag">Changed</span>{% endif %}
+{%- endmacro %}
+{% block content %}
+<div id="sheet-root" data-base="{{ request.script_root }}" data-id="{{ v.row['id'] }}" data-exhaustion="{{ v.exhaustion }}" data-rules="{{ v.ruleset }}">
+<div class="sheet-head">
+  <div>
+    <h1>{{ v.row['name'] }}</h1>
+    {% if v.row['player_name'] %}<p class="meta sheet-player">Player: {{ v.row['player_name'] }}</p>{% endif %}
+    <p class="subtitle">
+      Level {{ v.row['level'] }} {{ v.class_label }}{% if v.row['species_name'] %}, {{ v.row['species_name'] }}{% endif %}{% if v.row['background'] %}, {{ v.row['background'] }}{% endif %}{% if v.row['alignment'] %}, {{ v.row['alignment'] }}{% endif %}
+      <span class="rules-tag" title="This character follows the {{ v.ruleset }} rules">{{ v.ruleset }} rules</span>
+    </p>
+    <p class="meta">XP: {{ v.row['xp'] or 0 }}</p>
+    {% for w in v.mc_warnings %}<p class="mc-warn">{{ w }} (2024 multiclassing; the DM can allow it anyway.)</p>{% endfor %}
+  </div>
+  <div class="actions">
+    {% if v.row['level'] < 20 %}<button type="button" class="btn btn-primary lvl-btn" id="level-up-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13.5 12 6.5l7 7M5 19l7-7 7 7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Level Up</span></button>{% endif %}
+    <a class="btn" href="{{ url_for('edit', char_id=v.row['id']) }}">Edit</a>
+  </div>
+</div>
+
+<nav class="sheet-tabs" role="tablist">
+  <button type="button" class="sheet-tab" data-tab="general" role="tab">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4.5 5.5v6c0 4.6 3.2 8.4 7.5 10 4.3-1.6 7.5-5.4 7.5-10v-6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 12.2l2.2 2.2L15.5 10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>General Info</span>
+  </button>
+  <button type="button" class="sheet-tab" data-tab="spells" role="tab">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" fill="currentColor"/></svg>
+    <span>Spells</span>
+  </button>
+  <button type="button" class="sheet-tab" data-tab="equipment" role="tab">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7V5.8a3.5 3.5 0 0 1 7 0V7" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M4.5 7h15l-1.2 12.2a2 2 0 0 1-2 1.8H7.7a2 2 0 0 1-2-1.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 11.5h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+    <span>Equipment</span>
+  </button>
+  <button type="button" class="sheet-tab" data-tab="backstory" role="tab">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h10.5a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M5 16.5a3 3 0 0 1 3-3h10.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9 8h6M9 10.8h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+    <span>Backstory</span>
+  </button>
+</nav>
+
+<!-- ============================================================ GENERAL -->
+<section class="sheet-pane" data-pane="general">
+<div class="sheet-layout">
+
+  <section class="col-abilities">
+    {% for key, label in [('strength','STR'),('dexterity','DEX'),('constitution','CON'),('intelligence','INT'),('wisdom','WIS'),('charisma','CHA')] %}
+    <div class="ability-card">
+      <span class="ab-label">{{ label }}</span>
+      <span class="ab-score">{{ v.scores[key] }}</span>
+      <span class="ab-mod{% if v.hand['mod:' ~ key] %} by-hand{% endif %}"{% if v.hand['mod:' ~ key] %} title="{{ v.hand['mod:' ~ key] }}"{% endif %} data-roll="1d20{{ v.mods[key] }}" data-roll-label="{{ label }} check">{{ v.mods[key] }}</span>
+    </div>
+    {% endfor %}
+  </section>
+
+  <section class="col-main">
+    <div class="stat-strip">
+      <div class="stat"><small>Proficiency Bonus</small><b{% if v.hand['pb'] %} class="by-hand" title="{{ v.hand['pb'] }}"{% endif %}>{{ '%+d'|format(v.pb) }}</b></div>
+      <div class="stat"><small>Initiative</small><b{% if v.hand['initiative'] %} class="by-hand" title="{{ v.hand['initiative'] }}"{% endif %} data-roll="1d20{{ v.initiative }}" data-roll-label="Initiative">{{ v.initiative }}</b></div>
+      <div class="stat">
+        <small>Armor Class</small>
+        <label class="inline-ac">
+          <input class="sheet-ac-input" type="number" min="0" data-field="armor_class"
+                 value="{{ v.ac.total if v.ac.auto else v.row['armor_class'] }}" aria-label="Armor Class" aria-describedby="ac-note">
+        </label>
+        <small class="suggest ac-note" id="ac-note">{% if v.ac.auto %}{{ v.ac.text }}{% else %}Set by hand{% endif %}</small>
+        <button type="button" class="auto-edit" id="ac-auto" title="{{ v.ac.text }}"{% if v.ac.auto %} hidden{% endif %}>Use automatic ({{ v.ac.total }})</button>
+      </div>
+      <div class="stat"><small>Speed</small><b{% if v.hand['speed'] %} class="by-hand" title="{{ v.hand['speed'] }}"{% endif %}>{{ v.speed_text }}</b>{% if not v.hand['speed'] %}{{ edit_auto(v.speed_row) }}{% endif %}</div>
+      <div class="stat hp">
+        <small>Maximum HP</small><b>{{ v.row['hp_max'] or '?' }}</b>
+        <label class="hit-dice hd-edit">Hit Point Dice <input class="hd-input" type="number" min="0" max="{{ v.hit_dice_total }}" inputmode="numeric" value="{{ v.hit_dice_left }}" aria-label="Hit Point Dice left"> / {{ v.hit_dice_total }}{% if v.hit_pools|length == 1 %} × d{{ v.hit_die_faces }}{% endif %}</label>
+        {% if v.hit_pools|length > 1 %}<small class="hd-pools" data-hd-pools>{% for p in v.hit_pools %}<span>d{{ p.die }}: {{ p.left }}/{{ p.total }}</span>{% endfor %}</small>{% endif %}
+        <label class="inline-hp">Current HP <input class="sheet-hp-input" type="number" min="0" data-field="hp_current" value="{{ v.row['hp_current'] if v.row['hp_current'] is not none else '' }}"></label>
+        <small class="suggest">suggested max: {{ v.suggested_hp }}</small>
+      </div>
+      <div class="stat resource-stack">
+        <label class="resource-row">Temp HP <input class="sheet-hp-input" type="number" min="0" data-field="hp_temp" value="{{ v.row['hp_temp'] or 0 }}"></label>
+        <label class="resource-row inspiration-row">Heroic Inspiration <input type="checkbox" class="heroic-check" data-field="heroic_inspiration" {% if v.row['heroic_inspiration'] %}checked{% endif %}></label>
+      </div>
+    </div>
+    <div class="death-bar" id="death-bar" data-success="{{ v.row['death_success'] or 0 }}" data-fail="{{ v.row['death_fail'] or 0 }}"{% if v.row['hp_current'] != 0 %} hidden{% endif %}>
+      <b class="death-title">Death Saves</b>
+      <span class="death-set ok"><span>Successes</span><button type="button" class="death-mark" data-death="death_success" data-n="1" aria-label="1 success" aria-pressed="false"></button><button type="button" class="death-mark" data-death="death_success" data-n="2" aria-label="2 successes" aria-pressed="false"></button><button type="button" class="death-mark" data-death="death_success" data-n="3" aria-label="3 successes" aria-pressed="false"></button></span>
+      <span class="death-set bad"><span>Failures</span><button type="button" class="death-mark" data-death="death_fail" data-n="1" aria-label="1 failure" aria-pressed="false"></button><button type="button" class="death-mark" data-death="death_fail" data-n="2" aria-label="2 failures" aria-pressed="false"></button><button type="button" class="death-mark" data-death="death_fail" data-n="3" aria-label="3 failures" aria-pressed="false"></button></span>
+      <button type="button" class="btn btn-sm" data-roll="1d20" data-roll-label="Death save">Roll death save</button>
+      <p class="death-note" aria-live="polite"></p>
+    </div>
+    <div class="adv-bar" id="adv-bar" role="group" aria-label="Next d20 roll" hidden>
+      <span>Next d20 roll</span>
+      <button type="button" data-adv="a" aria-pressed="false">Advantage</button>
+      <button type="button" data-adv="d" aria-pressed="false">Disadvantage</button>
+    </div>
+    <div class="rest-bar">
+      <div class="resource-row exh-row">
+        <span>Exhaustion</span>
+        <span class="exh-ctrl">
+          <button type="button" class="exh-btn" data-exh-step="-1" aria-label="One level of Exhaustion less">&minus;</button>
+          <b class="exh-val" aria-live="polite">{{ v.exhaustion }}</b>
+          <button type="button" class="exh-btn" data-exh-step="1" aria-label="One level of Exhaustion more">+</button>
+        </span>
+      </div>
+      <p class="exh-note" hidden></p>
+      <div class="rest-actions">
+        <button type="button" class="btn rest-btn" data-rest="short"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9h12v5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M16.5 10.5h1.2a2.3 2.3 0 0 1 0 4.6h-1.5M8 3.5c-.6.8-.6 1.7 0 2.5M12 3.5c-.6.8-.6 1.7 0 2.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Short Rest</span></button>
+        <button type="button" class="btn rest-btn" data-rest="long"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18.5V7M3 14h18v4.5M21 14v-2.5a2.5 2.5 0 0 0-2.5-2.5H11v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="11" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg><span>Long Rest</span></button>
+      </div>
+      <details class="exh-rules">
+        <summary>Exhaustion rules</summary>
+        {% set er = v.exhaustion_rules %}
+        {% if er.levels %}
+        <table class="exh-table">
+          <thead><tr><th>Level</th><th>Effect ({{ er.ruleset }} rules)</th></tr></thead>
+          <tbody>
+          {% for row in er.levels %}<tr data-level="{{ row.level }}"><td>{{ row.level }}</td><td class="exh-effect">{{ row.effect }}</td></tr>{% endfor %}
+          </tbody>
+        </table>
+        {% endif %}
+        {% if er.text %}<div class="exh-2024"><b>Full rule ({{ er.book }})</b><p>{{ er.text }}</p></div>{% endif %}
+        <p class="hint">Nothing on this sheet changes with Exhaustion; apply the effects yourself.</p>
+      </details>
+    </div>
+
+    <div class="panel">
+      <h2>Saving Throws</h2>
+      <ul class="pill-list">
+        {% for key, label in [('Strength','Strength'),('Dexterity','Dexterity'),('Constitution','Constitution'),('Intelligence','Intelligence'),('Wisdom','Wisdom'),('Charisma','Charisma')] %}
+        <li class="{{ 'prof' if label in v.save_profs }}">{{ label }} <b{% if v.hand['save:' ~ label] %} class="by-hand" title="{{ v.hand['save:' ~ label] }}"{% endif %} data-roll="1d20{{ v.saves[label] }}" data-roll-label="{{ label }} save">{{ v.saves[label] }}</b>{% if label in v.save_profs %}<span class="dot"></span>{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <div class="panel">
+      <h2>Skills</h2>
+      <ul class="skill-list two-col">
+        {% for skill, info in v.skills.items() %}
+        <li class="{{ 'prof' if info.prof }}">
+          <span class="bubble"></span>
+          {{ skill }} <em>({{ info.ability[:3] }})</em>
+          {% if info.expertise %}<span class="expertise-tag">Expertise</span>{% endif %}
+          <b{% if v.hand['skill:' ~ skill] %} class="by-hand" title="{{ v.hand['skill:' ~ skill] }}"{% endif %} data-roll="1d20{{ info.mod }}" data-roll-label="{{ skill }}">{{ info.mod }}</b>
+        </li>
+        {% endfor %}
+      </ul>
+      <div class="passive-row">
+        <span>Passive Perception <b{% if v.hand['passive:Perception'] %} class="by-hand" title="{{ v.hand['passive:Perception'] }}"{% endif %}>{{ v.passives.Perception }}</b></span>
+        <span>Passive Insight <b{% if v.hand['passive:Insight'] %} class="by-hand" title="{{ v.hand['passive:Insight'] }}"{% endif %}>{{ v.passives.Insight }}</b></span>
+        <span>Passive Investigation <b{% if v.hand['passive:Investigation'] %} class="by-hand" title="{{ v.hand['passive:Investigation'] }}"{% endif %}>{{ v.passives.Investigation }}</b></span>
+      </div>
+    </div>
+
+    <div class="panel feats-panel">
+      <h2>Feats <small>{{ v.feats|length }}</small></h2>
+      <p class="auto-note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 10.5v6M12 7.2v.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Feat bonuses and effects are <b>not added automatically</b>. Ability score increases, proficiencies, spells and other benefits must be applied to the sheet yourself with <b>Edit</b>.</span>
+      </p>
+      {% if v.feats %}
+      <div class="feat-list">
+        {% for f in v.feats %}
+        <details class="feat-card">
+          <summary>
+            <span class="feat-name">{{ f.name }}</span>
+            <span class="feat-meta">{{ f.category or 'Feat' }}{% if f.source %}, {{ f.source }}{% endif %}</span>
+          </summary>
+          <div class="feat-body">
+            {% if f.prerequisite %}<p class="feat-line"><b>Prerequisite</b> {{ f.prerequisite }}</p>{% endif %}
+            {% if f.ability %}<p class="feat-line"><b>Ability Score Increase</b> {{ f.ability }} <em>(not applied)</em></p>{% endif %}
+            {% if f.description %}<div class="feat-desc">{{ f.description }}</div>{% else %}<p class="hint">No description.</p>{% endif %}
+            <div class="row-actions">
+              <button type="button" class="btn btn-sm" data-auto-edit="{{ f.auto_key }}">Edit</button>
+              <button type="button" class="btn btn-sm btn-danger" data-feat-remove="{{ f.uid }}" data-name="{{ f.name }}">Remove</button>
+            </div>
+          </div>
+        </details>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="hint">No feats recorded yet.</p>
+      {% endif %}
+
+      <div class="picker" id="feat-picker">
+        <div class="picker-bar">
+          <input type="search" id="feat-q" placeholder="Search feats to add…" autocomplete="off">
+          <button type="button" class="btn btn-sm" id="feat-custom-btn">Custom feat</button>
+        </div>
+        <div class="pick-list" id="feat-results"></div>
+      </div>
+    </div>
+
+    {% for b in v.class_blocks %}
+    <div class="panel">
+      <h2>Class Features: {{ b.class }} (levels 1–{{ b.level }})</h2>
+      {% for lvl in range(1, b.level + 1) %}
+      {% set level_features = b.features | selectattr('level', 'equalto', lvl) | list %}
+      {% if level_features %}<details class="feature-level-group"><summary>Level {{ lvl }} ({{ level_features|length }})</summary><dl class="features">{% for f in level_features %}<dt>{{ f.name }} {{ edit_auto(f) }}</dt><dd>{{ f.description }}</dd>{% endfor %}</dl></details>{% endif %}
+      {% endfor %}
+      {% if not b.features %}<p class="hint">No class features found.</p>{% endif %}
+      {% if not b.main and b.info and b.info.mc_profs %}<p class="hint">As a second class, {{ b.class }} gives: {{ b.info.mc_profs }}.</p>{% endif %}
+    </div>
+
+    {% if b.subclass %}
+    <div class="panel">
+      <h2>Subclass Features: {{ b.subclass }}{% if v.class_blocks|length > 1 %} ({{ b.class }}){% endif %} (levels 1–{{ b.level }})</h2>
+      {% for lvl in range(1, b.level + 1) %}
+      {% set level_features = b.subclass_features | selectattr('level', 'equalto', lvl) | list %}
+      {% if level_features %}<details class="feature-level-group"><summary>Level {{ lvl }} ({{ level_features|length }})</summary><dl class="features">{% for f in level_features %}<dt>{{ f.name }} {{ edit_auto(f) }}</dt><dd>{{ f.description }}</dd>{% endfor %}</dl></details>{% endif %}
+      {% endfor %}
+      {% if not b.subclass_features %}<p class="hint">No subclass features at this level yet.</p>{% endif %}
+    </div>
+    {% endif %}
+    {% endfor %}
+
+    {% if v.traits %}
+    <div class="panel">
+      <h2>Species Traits: {{ v.row['species_name'] }}</h2>
+      <div class="feature-item">
+        {% for t in v.traits %}
+        <details class="feat-det">
+          <summary>{{ t.name }}</summary>
+          <p>{{ t.description }}</p>
+          <p class="auto-line">{{ edit_auto(t) }}</p>
+        </details>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    {{ hidden_auto(v, 'ft', 'Hidden features and traits') }}
+    <div class="panel background-summary">
+      <h2>Background{% if v.background_info %}: {{ v.background_info.name }}{% endif %}</h2>
+      {% if v.background_info %}
+      <dl class="info-list">
+        {% if v.background_info.skills %}<dt>Skill Proficiencies:</dt><dd>{{ v.background_info.skills }}</dd>{% endif %}
+        {% if v.background_info.tools %}<dt>Tool Proficiencies:</dt><dd>{{ v.background_info.tools }}</dd>{% endif %}
+        {% if v.background_info.languages %}<dt>Languages:</dt><dd>{{ v.background_info.languages }}</dd>{% endif %}
+        {% if v.background_info.ability_desc %}<dt>Ability Scores:</dt><dd>{{ v.background_info.ability_desc }}</dd>{% endif %}
+        {% if v.background_info.feat %}<dt>Feat:</dt><dd>{{ v.background_info.feat }}</dd>{% endif %}
+        {% if v.background_info.equipment %}<dt>Equipment:</dt><dd class="free-text">{{ v.background_info.equipment }}</dd>{% endif %}
+      </dl>
+      <p class="auto-line">{{ edit_auto(v.background_info) }}</p>
+      {% else %}<p class="hint">No background selected.</p>{% endif %}
+    </div>
+  </section>
+</div>
+</section>
+
+<!-- ============================================================ SPELLS -->
+<section class="sheet-pane" data-pane="spells">
+  {% if v.spell_dc %}
+  <div class="panel">
+    <h2>Spellcasting: {{ v.casting[0]['class'] if v.casting else v.row['class_name'] }}</h2>
+    <div class="stat-strip tight">
+      <div class="stat"><small>Spellcasting Ability</small><b>{{ v.spell_ability }}</b>{{ edit_auto(v.casting[0].edit) if v.casting }}</div>
+      <div class="stat"><small>Spell Save DC</small><b{% if v.hand['spell_dc'] %} class="by-hand" title="{{ v.hand['spell_dc'] }}"{% endif %}>{{ v.spell_dc }}</b></div>
+      <div class="stat"><small>Spell Attack Bonus</small><b{% if v.hand['spell_atk'] %} class="by-hand" title="{{ v.hand['spell_atk'] }}"{% endif %} data-roll="1d20{{ '%+d'|format(v.spell_atk) }}" data-roll-label="Spell attack">{{ '%+d'|format(v.spell_atk) }}</b></div>
+      <div class="stat"><small>Caster Type</small><b>{{ {'full':'Full','1/2':'Half','pact':'Pact Magic','artificer':'Half','1/3':'Third'}.get(v.caster_prog or '', 'None') }}</b></div>
+    </div>
+    {% for k in v.casting[1:] %}
+    <div class="stat-strip tight mc-cast">
+      <div class="stat"><small>{{ k['class'] }} Ability</small><b>{{ k.ability }}</b>{{ edit_auto(k.edit) }}</div>
+      <div class="stat"><small>Spell Save DC</small><b>{{ k.dc }}</b></div>
+      <div class="stat"><small>Spell Attack</small><b data-roll="1d20{{ '%+d'|format(k.atk) }}" data-roll-label="{{ k['class'] }} spell attack">{{ '%+d'|format(k.atk) }}</b></div>
+    </div>
+    {% endfor %}
+    {% if v.casting|length > 1 %}<p class="hint">Spell slots are shared by your classes (2024 multiclassing){% if v.spell_slots|selectattr('label', 'equalto', 'Pact')|list %}; Pact Magic slots are kept apart{% endif %}. Each class prepares its own spells.</p>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if v.spell_slots %}
+  <div class="panel">
+    <h2>Spell Slots</h2>
+    <div class="spell-slot-list">
+      {% for slot in v.spell_slots %}
+      <div class="spell-slot"><span>{% if slot.label %}{{ slot.label }} {% endif %}{{ slot.level }}{{ 'st' if slot.level == 1 else 'nd' if slot.level == 2 else 'rd' if slot.level == 3 else 'th' }} level</span><b>{{ slot.count - slot.used }} / {{ slot.count }}</b>
+        <div class="spell-slot-checks">
+          {% for n in range(slot.count) %}<label title="{{ 'Used' if n < slot.used else 'Available' }}"><input type="checkbox" class="spell-slot-check" data-key="{{ slot.key }}" {% if n < slot.used %}checked{% endif %}></label>{% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="hint">Check slots as they are used; changes save automatically.</p>
+  </div>
+  {% endif %}
+
+  {% if v.spell_dc %}
+  <div class="panel">
+    <h2>Spells</h2>
+    <div class="actions" style="margin-bottom:.6rem;">
+      <button type="button" class="btn btn-sm" id="show-castable-spells">Show all castable spells</button>
+      <button type="button" class="btn btn-sm" id="show-prepared-spells" hidden>Show prepared spells</button>
+    </div>
+    {% if v.spell_plan %}{% with plan = v.spell_plan %}{% include 'spell_plan.html' %}{% endwith %}
+    <p class="hint">Spells from your species do not count here. Spells your subclass or feats always give you do not count against the limit either, so going over it is allowed.</p>{% endif %}
+    {% set spell_mode = 'prepared' %}
+    <div id="prepared-spells-section">
+      <div class="picker spell-picker" id="spell-picker" data-class="{{ v.row['class_name'] or '' }}">
+        <div class="picker-bar">
+          <input type="search" id="spell-q" placeholder="Search spells to add…" autocomplete="off">
+        </div>
+        <div class="pick-list" id="spell-results"></div>
+      </div>
+      {% set cantrips = v.known_spells | selectattr('level', 'equalto', 0) | list %}
+      {% if cantrips %}
+      <h3 class="spell-level">Cantrips</h3>
+      {% with cards = cantrips %}{% include 'spell_cards.html' %}{% endwith %}
+      {% endif %}
+      {% for lvl in range(1, 10) %}
+      {% set lvl_spells = v.known_spells | selectattr('level', 'equalto', lvl) | list %}
+      {% if lvl_spells %}
+      {% set ord = 'th' if 10 <= lvl % 100 <= 20 else {1:'st',2:'nd',3:'rd'}.get(lvl % 10, 'th') %}
+      <details class="spell-level-group" open>
+        <summary class="spell-level">{{ lvl }}{{ ord }}-level Spells ({{ lvl_spells|length }})</summary>
+        {% with cards = lvl_spells %}{% include 'spell_cards.html' %}{% endwith %}
+      </details>
+      {% endif %}
+      {% endfor %}
+      {% if not v.known_spells %}
+      <p class="hint">No spells on this sheet yet. Search above, or use "Show all castable spells" and press Add.</p>
+      {% endif %}
+    </div>
+    {% set spell_mode = 'castable' %}
+    <div id="castable-spells-section" hidden>
+      <p class="hint">Every spell this class can cast at its level. Press Add to put one on the sheet.</p>
+      {% set castable_cantrips = v.spells | selectattr('castable') | selectattr('level', 'equalto', 0) | list %}
+      {% if castable_cantrips %}
+      <h3 class="spell-level">Cantrips</h3>
+      {% with cards = castable_cantrips %}{% include 'spell_cards.html' %}{% endwith %}
+      {% endif %}
+      {% for lvl in range(1, 10) %}
+      {% set lvl_spells = v.spells | selectattr('castable') | selectattr('level', 'equalto', lvl) | list %}
+      {% if lvl_spells %}
+      {% set ord = 'th' if 10 <= lvl % 100 <= 20 else {1:'st',2:'nd',3:'rd'}.get(lvl % 10, 'th') %}
+      <details class="spell-level-group">
+        <summary class="spell-level">{{ lvl }}{{ ord }}-level Spells ({{ lvl_spells|length }})</summary>
+        {% with cards = lvl_spells %}{% include 'spell_cards.html' %}{% endwith %}
+      </details>
+      {% endif %}
+      {% endfor %}
+      {% if not (v.spells | selectattr('castable') | list) %}
+      <p class="hint">No castable spells found for the current class and level.</p>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if not v.spell_dc %}
+  <div class="panel subclass-panel">
+    <h2>Known Spells</h2>
+    {% if not v.known_spells and not v.species_spells and not v.spell_slots %}
+    <p class="hint">This class has no spellcasting at its current level. You can still add spells gained from feats, items or other sources.</p>
+    {% endif %}
+    <div class="picker spell-picker" id="spell-picker" data-class="{{ v.row['class_name'] or '' }}">
+        <div class="picker-bar">
+          <input type="search" id="spell-q" placeholder="Search spells to add…" autocomplete="off">
+        </div>
+        <div class="pick-list" id="spell-results"></div>
+      </div>
+    {% if v.known_spells %}
+    {% set spell_mode = 'prepared' %}
+    {% with cards = v.known_spells %}{% include 'spell_cards.html' %}{% endwith %}
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {{ hidden_auto(v, 's', 'Hidden species spells') }}
+  {% if v.species_spells %}
+  <div class="panel subclass-panel">
+    <h2>Species Spells: {{ v.row['species_name'] }}</h2>
+    <ul class="pill-list">
+      {% for s in v.species_spells %}
+      <li><b>{{ s.spell_name|title }}</b>{% if s.gain_level %} <em class="pill-note">lvl {{ s.gain_level }}+</em>{% endif %}{% if s.note %} <em class="pill-note">({{ s.note }})</em>{% endif %} {{ edit_auto(s) }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+</section>
+
+<!-- ============================================================ EQUIPMENT -->
+<!-- ============================================================ BACKSTORY -->
+<section class="sheet-pane" data-pane="backstory">
+  <div class="panel backstory-panel">
+    <h2>Backstory <small class="save-state" id="story-state"></small></h2>
+    <textarea id="story-text" aria-label="Backstory" placeholder="Where they come from, who they lost, what they are looking for…">{{ v.row['backstory'] or '' }}</textarea>
+  </div>
+</section>
+
+<section class="sheet-pane" data-pane="equipment">
+  <div class="panel inventory-panel">
+    <h2>Inventory <small class="save-state" id="inv-state"></small></h2>
+    <textarea id="inv-text" rows="6" placeholder="Rope (50 ft), rations ×5, torch ×3, a silver locket…">{{ v.row['equipment'] or '' }}</textarea>
+    <div class="coin-row">
+      {% for coin, label in [('cp','CP'),('sp','SP'),('ep','EP'),('gp','GP'),('pp','PP')] %}
+      <label class="coin coin-{{ coin }}"><span>{{ label }}</span><input type="number" min="0" inputmode="numeric" data-coin="{{ coin }}" value="{{ v.row[coin] or 0 }}"></label>
+      {% endfor %}
+    </div>
+    <p class="hint">Changes save as you type.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Add Equipment</h2>
+    <div class="picker">
+      <div class="picker-bar">
+        <input type="search" id="item-q" placeholder="Search weapons, armor and items…" autocomplete="off">
+      </div>
+      <div class="pick-list" id="item-results"></div>
+    </div>
+    <div class="custom-add">
+      <span class="custom-add-label">Create your own</span>
+      <button type="button" class="btn btn-sm" data-new-item="weapon">Weapon</button>
+      <button type="button" class="btn btn-sm" data-new-item="wondrous">Wondrous Item</button>
+      <button type="button" class="btn btn-sm" data-new-item="consumable">Consumable</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Weapons <small>{{ v.weapon_items|length + v.custom_weapons|length }}</small></h2>
+    {% if v.weapon_items or v.custom_weapons %}
+    <div class="gear-list">
+      {% for w in v.weapon_items %}
+      <details class="gear-card">
+        <summary>
+          <span class="gear-name">{{ w.name }}</span>
+          {% if w.id in v.attuned_ids %}<span class="gear-tag on">Attuned</span>{% endif %}
+          <span class="gear-stats">
+            {% if w.hit_modifier %}<b data-roll="1d20{{ tohit(w.hit_modifier) }}" data-roll-label="{{ w.name }} attack">{{ tohit(w.hit_modifier) }} hit</b>{% endif %}
+            <b data-roll="{{ w.damage }}" data-roll-label="{{ w.name }} damage">{{ w.damage }}</b>
+            {% if w.damage_type %}<em>{{ w.damage_type }}</em>{% endif %}
+          </span>
+        </summary>
+        <div class="gear-body">
+          {% if w.rarity and w.rarity != 'none' %}<p class="feat-line"><b>Rarity</b> {{ w.rarity|title }}</p>{% endif %}
+          <div class="feat-desc">{{ w.description or 'No description available.' }}</div>
+          <div class="row-actions">
+            {% if w.slot %}<button type="button" class="btn btn-sm" data-wear="{{ w.id }}" data-on="{{ 0 if w.worn else 1 }}">{{ 'Take off' if w.worn else 'Wear' }}</button>{% endif %}
+            {% if w.worn and w.slot in ('armor', 'shield') %}<label class="wear-bonus" title="For +1, +2 or +3 armor, or any other bonus this armor gives">Extra bonus <input type="number" min="-9" max="9" inputmode="numeric" value="{{ w.worn_bonus }}" data-wear-bonus="{{ w.id }}"></label>{% endif %}
+            {% if w.requires_attunement %}<button type="button" class="btn btn-sm" data-attune="{{ w.id }}" data-on="{{ 0 if w.id in v.attuned_ids else 1 }}">{{ 'End attunement' if w.id in v.attuned_ids else 'Attune' }}</button>{% endif %}
+            <button type="button" class="btn btn-sm" data-auto-edit="{{ w.auto_key }}">Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" data-item-remove="{{ w.id }}" data-name="{{ w.name }}">Remove</button>
+          </div>
+        </div>
+      </details>
+      {% endfor %}
+      {% for w in v.custom_weapons %}
+      <details class="gear-card custom">
+        <summary>
+          <span class="gear-name">{{ w.name }}</span>
+          <span class="gear-tag">Custom</span>
+          {% if w.attuned %}<span class="gear-tag on">Attuned</span>{% endif %}
+          <span class="gear-stats">
+            {% if w.attack_bonus %}<b data-roll="1d20{{ tohit(w.attack_bonus) }}" data-roll-label="{{ w.name }} attack">{{ tohit(w.attack_bonus) }} hit</b>{% endif %}
+            {% if w.damage %}<b data-roll="{{ w.damage }}" data-roll-label="{{ w.name }} damage">{{ w.damage }}</b>{% endif %}
+            {% if w.damage_type %}<em>{{ w.damage_type }}</em>{% endif %}
+          </span>
+        </summary>
+        <div class="gear-body">
+          <dl class="gear-facts">
+            {% if w.category %}<dt>Type</dt><dd>{{ w.category }}</dd>{% endif %}
+            {% if w.rarity %}<dt>Rarity</dt><dd>{{ w.rarity }}</dd>{% endif %}
+            {% if w.properties %}<dt>Properties</dt><dd>{{ w.properties }}</dd>{% endif %}
+            {% if w.range %}<dt>Range</dt><dd>{{ w.range }}</dd>{% endif %}
+            {% if w.weight %}<dt>Weight</dt><dd>{{ w.weight }}</dd>{% endif %}
+            {% if w.attunement %}<dt>Attunement</dt><dd>Required</dd>{% endif %}
+          </dl>
+          {% if w.description %}<div class="feat-desc">{{ w.description }}</div>{% endif %}
+          <div class="row-actions">
+            {% if w.attunement %}<button type="button" class="btn btn-sm" data-custom-attune="{{ w.uid }}" data-on="{{ 0 if w.attuned else 1 }}">{{ 'End attunement' if w.attuned else 'Attune' }}</button>{% endif %}
+            <button type="button" class="btn btn-sm" data-custom-edit='{{ w|tojson }}'>Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" data-custom-remove="{{ w.uid }}" data-name="{{ w.name }}">Remove</button>
+          </div>
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="hint">No weapons yet. Search above or create one.</p>
+    {% endif %}
+    {% if v.row['attacks'] %}<pre class="free-text">{{ v.row['attacks'] }}</pre>{% endif %}
+  </div>
+
+  <div class="panel">
+    <h2>Items &amp; Wondrous Items <small>Attunement {{ v.attuned_count }}/3</small></h2>
+    {% if v.other_items or v.custom_wondrous %}
+    <div class="gear-list">
+      {% for it in v.other_items %}
+      <details class="gear-card">
+        <summary>
+          <span class="gear-name">{{ it.name }}</span>
+          {% if it.worn %}<span class="gear-tag on">Worn</span>{% endif %}
+          {% if it.id in v.attuned_ids %}<span class="gear-tag on">Attuned</span>{% endif %}
+          <span class="gear-stats"><em>{{ (it.rarity|title) if it.rarity and it.rarity != 'none' else (it.kind or '')|title }}</em>{% if it.armor_class %} <b class="plain">AC {{ it.armor_class }}{% if it.worn_bonus %} {{ '%+d'|format(it.worn_bonus) }}{% endif %}</b>{% endif %}</span>
+        </summary>
+        <div class="gear-body">
+          <div class="feat-desc">{{ it.description or 'No description available.' }}</div>
+          <div class="row-actions">
+            {% if it.slot %}<button type="button" class="btn btn-sm" data-wear="{{ it.id }}" data-on="{{ 0 if it.worn else 1 }}">{{ 'Take off' if it.worn else 'Wear' }}</button>{% endif %}
+            {% if it.worn and it.slot in ('armor', 'shield') %}<label class="wear-bonus" title="For +1, +2 or +3 armor, or any other bonus this armor gives">Extra bonus <input type="number" min="-9" max="9" inputmode="numeric" value="{{ it.worn_bonus }}" data-wear-bonus="{{ it.id }}"></label>{% endif %}
+            {% if it.requires_attunement %}<button type="button" class="btn btn-sm" data-attune="{{ it.id }}" data-on="{{ 0 if it.id in v.attuned_ids else 1 }}">{{ 'End attunement' if it.id in v.attuned_ids else 'Attune' }}</button>{% endif %}
+            <button type="button" class="btn btn-sm" data-auto-edit="{{ it.auto_key }}">Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" data-item-remove="{{ it.id }}" data-name="{{ it.name }}">Remove</button>
+          </div>
+        </div>
+      </details>
+      {% endfor %}
+      {% for it in v.custom_wondrous %}
+      <details class="gear-card custom">
+        <summary>
+          <span class="gear-name">{{ it.name }}</span>
+          <span class="gear-tag">Custom</span>
+          {% if it.attuned %}<span class="gear-tag on">Attuned</span>{% endif %}
+          <span class="gear-stats"><em>{{ it.rarity or 'Wondrous item' }}</em></span>
+        </summary>
+        <div class="gear-body">
+          {% if it.description %}<div class="feat-desc">{{ it.description }}</div>{% else %}<p class="hint">No description.</p>{% endif %}
+          <div class="row-actions">
+            {% if it.attunement %}<button type="button" class="btn btn-sm" data-custom-attune="{{ it.uid }}" data-on="{{ 0 if it.attuned else 1 }}">{{ 'End attunement' if it.attuned else 'Attune' }}</button>{% endif %}
+            <button type="button" class="btn btn-sm" data-custom-edit='{{ it|tojson }}'>Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" data-custom-remove="{{ it.uid }}" data-name="{{ it.name }}">Remove</button>
+          </div>
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="hint">No items yet.</p>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <h2>Consumables <small>{{ v.custom_consumables|length }}</small></h2>
+    {% if v.custom_consumables %}
+    <div class="gear-list">
+      {% for it in v.custom_consumables %}
+      <div class="gear-card consumable{{ ' empty' if not it.quantity }}">
+        <div class="consumable-head">
+          <span class="gear-name">{{ it.name }}</span>
+          {% if it.dice %}<b class="gear-dice" data-roll="{{ it.dice }}" data-roll-label="{{ it.name }}">{{ it.dice }}</b>{% endif %}
+          <span class="qty" data-qty-uid="{{ it.uid }}">
+            <button type="button" class="qty-btn" data-step="-1" title="Use one" aria-label="Use one">−</button>
+            <output>{{ it.quantity }}</output>
+            <button type="button" class="qty-btn" data-step="1" title="Add one" aria-label="Add one">+</button>
+          </span>
+        </div>
+        {% if it.rarity %}<p class="feat-line"><b>Rarity</b> {{ it.rarity }}</p>{% endif %}
+        {% if it.description %}<div class="feat-desc">{{ it.description }}</div>{% endif %}
+        <div class="row-actions">
+          <button type="button" class="btn btn-sm" data-custom-edit='{{ it|tojson }}'>Edit</button>
+          <button type="button" class="btn btn-sm btn-danger" data-custom-remove="{{ it.uid }}" data-name="{{ it.name }}">Remove</button>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="hint">No consumables yet. Create potions, scrolls, ammunition and the like above.</p>
+    {% endif %}
+  </div>
+</section>
+
+<!-- Short and Long Rest -->
+<dialog class="sheet-dialog rest-dialog lvl-dialog" id="level-dialog" aria-label="Level Up">
+  <form method="dialog" id="level-form">
+    <div class="lvl-body" data-lvl-body></div>
+    <p class="dialog-error" data-error role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-lvl-back>Cancel</button>
+      <button type="submit" class="btn btn-primary" data-lvl-next>Review</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="sheet-dialog rest-dialog" id="rest-dialog">
+  <form method="dialog" id="rest-form">
+    <div data-rest-body></div>
+    <p class="dialog-error" data-error></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-dialog-cancel>Cancel</button>
+      <button type="submit" class="btn btn-primary" data-rest-finish>Finish rest</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Custom feat / custom item editors -->
+<dialog class="sheet-dialog" id="feat-dialog">
+  <form method="dialog" id="feat-form">
+    <h2>Custom Feat</h2>
+    <label>Name <input name="name" required maxlength="120"></label>
+    <label>Description <textarea name="description" rows="6" maxlength="4000"></textarea></label>
+    <p class="hint">Recorded for reference only; nothing on the sheet changes.</p>
+    <p class="dialog-error" data-error></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-dialog-cancel>Cancel</button>
+      <button type="submit" class="btn btn-primary">Add feat</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="sheet-dialog" id="item-dialog">
+  <form method="dialog" id="item-form">
+    <h2 data-item-title>New Item</h2>
+    <input type="hidden" name="type">
+    <label>Name <input name="name" required maxlength="120"></label>
+    <div class="dialog-grid">
+      <label>Rarity
+        <select name="rarity">
+          {% for r in ['', 'Common', 'Uncommon', 'Rare', 'Very Rare', 'Legendary', 'Artifact'] %}<option value="{{ r }}">{{ r or 'None' }}</option>{% endfor %}
+        </select>
+      </label>
+      <label data-for="weapon">Weapon type
+        <select name="category">
+          {% for c in ['', 'Simple Melee', 'Simple Ranged', 'Martial Melee', 'Martial Ranged', 'Improvised', 'Other'] %}<option value="{{ c }}">{{ c or 'None' }}</option>{% endfor %}
+        </select>
+      </label>
+      <label data-for="weapon">Damage <input name="damage" placeholder="1d8+3" maxlength="60"></label>
+      <label data-for="weapon">Damage type <input name="damage_type" placeholder="Slashing" maxlength="40" list="damage-types"></label>
+      <label data-for="weapon">Attack bonus <input name="attack_bonus" placeholder="+5" maxlength="12"></label>
+      <label data-for="weapon">Range <input name="range" placeholder="5 ft. or 80/320 ft." maxlength="60"></label>
+      <label data-for="weapon" class="span-2">Properties <input name="properties" placeholder="Finesse, Light, Versatile (1d10)" maxlength="200"></label>
+      <label data-for="weapon">Weight <input name="weight" placeholder="3 lb." maxlength="20"></label>
+      <label data-for="consumable">Quantity <input name="quantity" type="number" min="0" value="1" inputmode="numeric"></label>
+      <label data-for="consumable">Effect dice <input name="dice" placeholder="2d4+2" maxlength="60"></label>
+      <label data-for="weapon wondrous" class="check-line span-2"><input type="checkbox" name="attunement"> Requires attunement</label>
+    </div>
+    <label>Description <textarea name="description" rows="5" maxlength="4000"></textarea></label>
+    <p class="dialog-error" data-error></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-dialog-cancel>Cancel</button>
+      <button type="submit" class="btn btn-primary">Save</button>
+    </div>
+  </form>
+</dialog>
+<datalist id="damage-types">
+  {% for d in ['Acid','Bludgeoning','Cold','Fire','Force','Lightning','Necrotic','Piercing','Poison','Psychic','Radiant','Slashing','Thunder'] %}<option value="{{ d }}">{% endfor %}
+</datalist>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const showCastableBtn = document.getElementById('show-castable-spells');
+const showPreparedBtn = document.getElementById('show-prepared-spells');
+const preparedSection = document.getElementById('prepared-spells-section');
+const castableSection = document.getElementById('castable-spells-section');
+if (showCastableBtn && showPreparedBtn && preparedSection && castableSection) {
+  showCastableBtn.addEventListener('click', function () {
+    preparedSection.hidden = true;
+    castableSection.hidden = false;
+    showCastableBtn.hidden = true;
+    showPreparedBtn.hidden = false;
+  });
+  showPreparedBtn.addEventListener('click', function () {
+    castableSection.hidden = true;
+    preparedSection.hidden = false;
+    showPreparedBtn.hidden = true;
+    showCastableBtn.hidden = false;
+  });
+}
+document.addEventListener('click', function (ev) {
+  const btn = ev.target.closest('.spell-more');
+  if (!btn) return;
+  const open = !btn.closest('.spell-card').querySelector('.spell-desc').classList.toggle('clamped');
+  btn.textContent = open ? 'Show less' : 'Read more';
+  btn.setAttribute('aria-expanded', String(open));
+});
+async function saveSheetValues(input) {
+  // Only the box that was changed: the others may have changed elsewhere since this sheet was opened.
+  const body = { [input.dataset.field]: input.type === 'checkbox' ? input.checked : input.value };
+  const res = await fetch('{{ url_for("update_sheet_hp", char_id=v.row["id"]) }}', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+  });
+  if (!res.ok) {
+    input.setCustomValidity('Could not save character sheet values');
+    if (input.type === 'checkbox') input.checked = !input.checked;
+  } else {
+    input.setCustomValidity('');
+    if (input.matches('.sheet-ac-input')) {
+      const { ac } = await res.json();
+      const back = document.getElementById('ac-auto');
+      if (ac.auto) input.value = ac.total;
+      document.getElementById('ac-note').textContent = ac.auto ? ac.text : 'Set by hand';
+      back.textContent = `Use automatic (${ac.total})`;
+      back.title = ac.text;
+      back.hidden = ac.auto;
+    }
+  }
+  return res.ok;
+}
+document.querySelectorAll('.sheet-hp-input, .sheet-ac-input').forEach(function (input) {
+  input.addEventListener('change', async function () {
+    await saveSheetValues(input);
+  });
+});
+document.getElementById('ac-auto').addEventListener('click', () => {
+  const input = document.querySelector('.sheet-ac-input');
+  input.value = ''; // empty means automatic
+  saveSheetValues(input);
+});
+document.querySelector('.heroic-check')?.addEventListener('change', async function () {
+  await saveSheetValues(this);
+});
+document.querySelectorAll('.spell-slot-check').forEach(function (input) {
+  input.addEventListener('change', async function () {
+    const key = input.dataset.key;
+    const used = { [key]: [...document.querySelectorAll('.spell-slot-check')].filter(el => el.dataset.key === key && el.checked).length };
+    const res = await fetch('{{ url_for("update_spell_slots", char_id=v.row["id"]) }}', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ used, merge: true })
+    });
+    if (!res.ok) { input.checked = !input.checked; return; }
+    const slot = input.closest('.spell-slot');
+    const parts = slot.querySelector('b').textContent.split('/');
+    slot.querySelector('b').textContent = `${Number(parts[0]) + (input.checked ? -1 : 1)} / ${parts[1]}`;
+  });
+});
+</script>
+<script type="application/json" id="auto-data">{{ v.auto_entries|tojson }}</script>
+<script src="{{ url_for('static', filename='auto-edit.js') }}"></script>
+<script src="{{ url_for('static', filename='sheet-tabs.js') }}"></script>
+<script src="{{ url_for('static', filename='level-up.js') }}"></script>
+{% endblock %}

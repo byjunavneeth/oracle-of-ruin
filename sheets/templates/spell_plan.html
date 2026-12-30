@@ -1,0 +1,13 @@
+{# How many cantrips and spells the classes give, and the picks so far. plan: v.spell_plan. The editor
+   draws the same thing with drawSpellPlan() in form.html. #}
+<div class="spell-plan">
+  {% if plan.cantrips or plan.cantrips_picked %}
+  <div class="plan-cell{{ ' over' if plan.cantrips is not none and plan.cantrips_picked > plan.cantrips }}"><span>Cantrips</span><b>{{ plan.cantrips_picked }}{% if plan.cantrips is not none %} / {{ plan.cantrips }}{% endif %}</b></div>
+  {% endif %}
+  <div class="plan-cell{{ ' over' if plan.spells is not none and plan.spells_picked > plan.spells }}"><span>{{ plan.word }}</span><b>{{ plan.spells_picked }}{% if plan.spells is not none %} / {{ plan.spells }}{% endif %}</b>{% if plan.prepare is not none %}<small>prepare {{ plan.prepare }} at a time</small>{% endif %}</div>
+  {% for row in plan.levels if row.slots or row.pact or row.arcanum or row.picked %}
+  <div class="plan-cell level"><span>{{ row.name }} level</span><b>{{ row.picked }} <i>picked</i></b><small>{% if row.slots %}{{ row.slots }} slot{{ 's' if row.slots != 1 }}{% endif %}{{ ' + ' if row.slots and row.pact }}{% if row.pact %}{{ row.pact }} Pact slot{{ 's' if row.pact != 1 }}{% endif %}{% if row.arcanum %}{{ row.arcanum }} Mystic Arcanum{% endif %}{% if not (row.slots or row.pact or row.arcanum) %}cast with higher slots{% endif %}</small></div>
+  {% endfor %}
+</div>
+{% if plan.lines %}<p class="hint">{{ plan.lines|join('. ') }}.</p>{% endif %}
+{% if plan.too_high %}<p class="warn">{{ plan.too_high }} picked spell{{ 's are' if plan.too_high != 1 else ' is' }} above the highest level you have slots for.</p>{% endif %}

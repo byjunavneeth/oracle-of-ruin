@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Characters | Oracle of Ruin{% endblock %}
+{% block content %}
+<h1>{% if is_dm_user %}All Characters{% else %}My Characters{% endif %}</h1>
+{% if chars %}
+<div class="char-grid">
+  {% for c in chars %}
+  <a class="char-card" href="{{ url_for('sheet', char_id=c['id']) }}">
+    <div class="card-class">{{ c['class_name'] }}{% if c['subclass_name'] %}, {{ c['subclass_name'] }}{% endif %} {{ c['level'] }}</div>
+    <div class="card-name">{{ c['name'] }}</div>
+    <div class="card-meta">
+      {{ c['species_name'] or 'No species' }}, level {{ c['level'] }}{% if c['background'] == '__custom__' and c['background_custom_name'] %}, {{ c['background_custom_name'] }}{% elif c['background'] %}, {{ c['background'] }}{% endif %}{% if c['player_name'] %}, Player: {{ c['player_name'] }}{% endif %}{% if is_dm_user and c['owner_username'] %}, Owner: {{ c['owner_username'] }}{% endif %}
+    </div>
+    <div class="card-stats">
+      <span>AC {{ c['armor_class'] or '–' }}</span>
+      <span>HP {{ c['hp_current'] if c['hp_current'] is not none else '?' }}/{{ c['hp_max'] or '?' }}</span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<p class="empty">No characters yet. Create the first one.</p>
+<a href="{{ url_for('create') }}" class="btn btn-primary">Create a Character</a>
+{% endif %}
+{% if custom_backgrounds %}
+<section class="custom-background-list">
+  <h2>Custom Backgrounds</h2>
+  {% for background in custom_backgrounds %}
+  <div class="custom-background-row">
+    <span><strong>{{ background['name'] or 'Custom Background' }}</strong>, {{ background['character_name'] }}</span>
+    <form method="post" action="{{ url_for('delete_custom_background', background_id=background['id']) }}" onsubmit="return confirm('Remove this custom background?')">
+      <button type="submit" class="btn btn-danger btn-sm">Remove</button>
+    </form>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

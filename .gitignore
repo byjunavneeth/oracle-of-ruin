@@ -1,0 +1,21 @@
+# Installed or downloaded again by start.bat
+node_modules/
+.venv/
+__pycache__/
+tools/cloudflared.exe
+
+# The table's own data: covered by the automatic backups, never by the code history
+data/
+data-before-restore-*/
+DMPASSWORD.txt
+BACKUPFOLDER.txt
+
+# Large rules data and recordings
+*.zip
+reference/
+public/sounds/recorded/*
+!public/sounds/recorded/CREDITS.txt
+
+# Files to import into the compendium
+import/
+*.log

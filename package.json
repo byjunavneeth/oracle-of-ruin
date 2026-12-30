@@ -1,0 +1,17 @@
+{
+  "name": "oracle-of-ruin",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "A self-hosted virtual tabletop for a D&D group: profiles, campaigns, character sheets, shared physics dice, lore, NPCs, notes and DM prep.",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/server.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
